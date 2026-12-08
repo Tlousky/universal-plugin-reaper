@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 import glob
+import json
 import os
 import re
 import shlex
@@ -87,6 +88,24 @@ def main() -> int:
         else:
             failed += 1
             print(f"FAIL  {rel}  ({detail})")
+
+    catalog_path = ROOT / "resources" / "presets" / "catalog.json"
+    if catalog_path.exists():
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        for entry in catalog:
+            patch = ROOT / "resources" / "presets" / entry["file"]
+            if entry.get("type") == "effect":
+                args_str = "--input sine --blocks 80 --expect-rms 0:0.05:1"
+            else:
+                args_str = "--midi 0:903C64 --blocks 160 --expect-rms 0:0.005:1"
+            ok, detail = run_case(uprender, patch, args_str, 0)
+            rel = patch.relative_to(ROOT).as_posix()
+            if ok:
+                passed += 1
+                print(f"PASS  {rel}")
+            else:
+                failed += 1
+                print(f"FAIL  {rel}  ({detail})")
 
     print(f"==> uprender: {passed} passed, {failed} failed")
     return 0 if failed == 0 else 1

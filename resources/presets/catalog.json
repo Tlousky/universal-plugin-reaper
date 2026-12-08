@@ -1,0 +1,122 @@
+[
+  {
+    "file": "acid-303.js",
+    "name": "Acid 303 Bassline",
+    "category": "Analog & Bass",
+    "type": "synth",
+    "inspiredBy": "Open303 (Robin Schmidt, MIT)",
+    "description": "Monophonic acid bassline with saw/square switch, resonant lowpass filter, snappy env mod, accent, glide, and drive."
+  },
+  {
+    "file": "moog-ladder-bass.js",
+    "name": "Moog Ladder Sub Bass",
+    "category": "Analog & Bass",
+    "type": "synth",
+    "inspiredBy": "24 dB/oct 4-pole ladder DSP (MIT)",
+    "description": "Fat dual-oscillator analog bass with sub oscillator, 4-pole resonant ladder filter cascade, and warm saturation."
+  },
+  {
+    "file": "juno-chorus-pad.js",
+    "name": "Juno-106 Chorus Pad",
+    "category": "Analog & Bass",
+    "type": "synth",
+    "inspiredBy": "Classic DCO + BBD Chorus (MIT)",
+    "description": "6-voice polyphonic DCO pad with PWM LFO, sub oscillator, lush stereo bucket-brigade chorus, and smooth filter."
+  },
+  {
+    "file": "sh101-sub-lead.js",
+    "name": "SH-101 Mono Sub Lead",
+    "category": "Analog & Bass",
+    "type": "synth",
+    "inspiredBy": "Classic SH-style Mono Synth (MIT)",
+    "description": "Punchy legato mono lead mixing saw, pulse width modulation, sub-octave square, noise, and portamento."
+  },
+  {
+    "file": "dx-electric-piano.js",
+    "name": "DX 4-Op Electric Piano",
+    "category": "FM & Digital",
+    "type": "synth",
+    "inspiredBy": "Cycfi Q / Dexter FM (MIT)",
+    "description": "6-voice polyphonic 4-operator FM tine electric piano with velocity-sensitive bell attack and stereo tremolo."
+  },
+  {
+    "file": "fm-glass-bell.js",
+    "name": "FM Glass Bell",
+    "category": "FM & Digital",
+    "type": "synth",
+    "inspiredBy": "Chowning / Dexter FM (MIT)",
+    "description": "Crystalline polyphonic inharmonic FM bell with 1:2.756 modulator ratio, index decay, and shimmer tail."
+  },
+  {
+    "file": "plaits-macro-va.js",
+    "name": "Plaits Macro VA & Fold",
+    "category": "FM & Digital",
+    "type": "synth",
+    "inspiredBy": "Mutable Instruments Plaits (MIT)",
+    "description": "Macro-oscillator synth with Harmonics (detune), Timbre (wavefolder), and Morph (saw-to-pulse) controls."
+  },
+  {
+    "file": "supersaw-lead.js",
+    "name": "Supersaw Swarm Lead",
+    "category": "FM & Digital",
+    "type": "synth",
+    "inspiredBy": "JP-8000 / Virtual Analog Swarm (MIT)",
+    "description": "Polyphonic 7-oscillator detuned supersaw swarm with stereo spread, highpass cleanup, and bright resonant filter."
+  },
+  {
+    "file": "karplus-plucked-string.js",
+    "name": "Karplus-Strong Plucked String",
+    "category": "Physical Modeling & Keys",
+    "type": "synth",
+    "inspiredBy": "STK Karplus-Strong (MIT)",
+    "description": "6-voice waveguide plucked acoustic string with filtered noise burst pick, damping, and stereo body resonance."
+  },
+  {
+    "file": "tonewheel-organ.js",
+    "name": "Tonewheel Drawbar Organ",
+    "category": "Physical Modeling & Keys",
+    "type": "synth",
+    "inspiredBy": "Additive Drawbar Organ + Rotary (MIT)",
+    "description": "6-voice additive drawbar organ (16', 8', 4', 2 2/3', 2') with key click and stereo rotary speaker modulation."
+  },
+  {
+    "file": "tr808-kit.js",
+    "name": "808 Analog Drum Kit",
+    "category": "Drums & Percussion",
+    "type": "synth",
+    "inspiredBy": "Mutable Plaits / Analog 808 DSP (MIT)",
+    "description": "Synthesized drum kit mapped across MIDI notes: Kick (C2), Snare (D2), Clap (D#2), Closed Hat (F#2), Open Hat (A#2), Tom (G2)."
+  },
+  {
+    "file": "fm-percussion.js",
+    "name": "FM Metallic Percussion",
+    "category": "Drums & Percussion",
+    "type": "synth",
+    "inspiredBy": "FM Drum & Mallet DSP (MIT)",
+    "description": "Pitched FM percussion voice with pitch-drop envelope, rapid FM index decay, and crisp noise transient."
+  },
+  {
+    "file": "juno-bbd-chorus.js",
+    "name": "Stereo BBD Chorus",
+    "category": "Effects & Textures",
+    "type": "effect",
+    "inspiredBy": "Classic Dual-Delay BBD Chorus (MIT)",
+    "description": "Warm stereo analog-style bucket-brigade chorus effect with rate, depth, stereo spread, and dry/wet mix."
+  },
+  {
+    "file": "tape-echo-saturation.js",
+    "name": "Tape Echo & Warmth",
+    "category": "Effects & Textures",
+    "type": "effect",
+    "inspiredBy": "Analog Tape Delay DSP (MIT)",
+    "description": "Stereo feedback tape delay with wow/flutter pitch modulation, dark feedback filter, and soft tape saturation."
+  },
+  {
+    "file": "stereo-shimmer-reverb.js",
+    "name": "Ambient Shimmer Reverb",
+    "category": "Effects & Textures",
+    "type": "effect",
+    "inspiredBy": "FDN Stereo Reverb DSP (MIT)",
+    "description": "4-line feedback delay network stereo reverb with modulation, high-frequency damping, and lush ambient decay."
+  }
+]

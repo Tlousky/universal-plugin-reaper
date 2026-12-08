@@ -228,6 +228,29 @@ bool UPStore::readStarter(const std::string &kind, std::string &out) const {
     return true;
 }
 
+std::string UPStore::loadPresetsCatalogJSON() const {
+    std::string s = readFileText(resourceDir_ / "presets" / "catalog.json");
+    return s.empty() ? "[]" : s;
+}
+
+bool UPStore::readPreset(const std::string &file, std::string &out) const {
+    if (!isSafeFilename(file)) return false;
+    fs::path p = resourceDir_ / "presets" / fs::u8path(file);
+    std::error_code ec;
+    if (!fs::is_regular_file(p, ec)) return false;
+    out = readFileText(p);
+    return true;
+}
+
+std::string UPStore::loadAISettingsJSON() const {
+    std::string s = readFileText(userRoot_ / "ai-settings.json");
+    return s.empty() ? "{}" : s;
+}
+
+bool UPStore::saveAISettingsJSON(const std::string &json) const {
+    return writeFileText(userRoot_ / "ai-settings.json", json);
+}
+
 bool UPStore::readMediaWav(const std::string &name, WavBuffer &out) const {
     if (!isSafeFilename(name)) return false;
     fs::path p = userRoot_ / "media" / fs::u8path(name);

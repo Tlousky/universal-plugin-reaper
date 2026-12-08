@@ -844,6 +844,23 @@ bool UPPlugin::loadExample(const std::string &name) {
     return true;
 }
 
+bool UPPlugin::loadPreset(const std::string &file) {
+    std::string code;
+    if (!store_->readPreset(file, code)) return false;
+    {
+        std::lock_guard<std::mutex> lock(stateLock_);
+        linkedPatch_.clear();
+        sourceCode_ = code;
+    }
+    JSEngineRequestReset(engine_);
+    JSEngineSetPendingSourceResettingParams(engine_, code.c_str());
+    if (editor_) {
+        editor_->pushCode(code, false);
+        editor_->pushPatchFiles();
+    }
+    return true;
+}
+
 bool UPPlugin::createPatch(const std::string &name, const std::string &code) {
     if (!store_->writePatch(name, code)) return false;
     {

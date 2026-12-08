@@ -101,7 +101,9 @@ struct UPEditor::Impl {
             pushLibraryFiles();
             pushMediaFiles();
             pushUISources();
-            callPageStr("__setVersion", "0.1.0-reaper");
+            callPageStr("__setPresets", plugin.store().loadPresetsCatalogJSON());
+            callPageStr("__setAISettings", plugin.store().loadAISettingsJSON());
+            callPageStr("__setVersion", "0.2.0-reaper");
             callPageStr("__setThemePref", "auto");
             callJS("if(window.__setListedParameters)window.__setListedParameters(64,64);");
             JSEngineRepublishStatus(plugin.engine());
@@ -142,6 +144,14 @@ struct UPEditor::Impl {
         } else if (type == "loadExample") {
             if (msg.hasObjectMember("name") && msg["name"].isString()) {
                 plugin.loadExample(std::string(msg["name"].getString()));
+            }
+        } else if (type == "loadPreset") {
+            if (msg.hasObjectMember("file") && msg["file"].isString()) {
+                plugin.loadPreset(std::string(msg["file"].getString()));
+            }
+        } else if (type == "saveAISettings") {
+            if (msg.hasObjectMember("json") && msg["json"].isString()) {
+                plugin.store().saveAISettingsJSON(std::string(msg["json"].getString()));
             }
         } else if (type == "linkPatch") {
             if (msg.hasObjectMember("name") && msg["name"].isString()) {

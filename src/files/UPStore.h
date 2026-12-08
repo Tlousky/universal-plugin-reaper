@@ -47,6 +47,12 @@ public:
     bool readExample(const std::string &name, std::string &out) const;
     bool readStarter(const std::string &kind, std::string &out) const;
 
+    std::string loadPresetsCatalogJSON() const;
+    bool readPreset(const std::string &file, std::string &out) const;
+
+    std::string loadAISettingsJSON() const;
+    bool saveAISettingsJSON(const std::string &json) const;
+
     bool readMediaWav(const std::string &name, WavBuffer &out) const;
     bool writeMediaWav(const std::string &name, uint32_t channels, uint32_t frames,
                        double sampleRate, const float *const *data) const;

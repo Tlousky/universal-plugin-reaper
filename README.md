@@ -15,6 +15,12 @@ Upstream targets macOS AUv3 with Objective-C, JavaScriptCore, and WKWebView. Thi
 
 REAPER supports CLAP natively on Windows, macOS, and Linux, and routes both MIDI and stereo audio through a single track FX slot.
 
+## Added features
+
+- **Multi-provider AI Help tab:** choose Anthropic, OpenAI, or Google Gemini in the Help tab settings, store a separate API key per provider in `~/Music/Universal Plug-In/ai-settings.json` (never saved into REAPER project files), and apply or revert generated patch code in one click.
+- **Extended Presets tab:** 15 MIT-licensed synths and effects organized into 5 categories (`Analog & Bass`, `FM & Digital`, `Physical Modeling & Keys`, `Drums & Percussion`, `Effects & Textures`) with search, category filters, and one-click loading.
+- **Worker-thread stack safety and logging:** refreshes QuickJS's stack top on every audio block for REAPER's worker thread pool and logs engine status/errors to `~/Music/Universal Plug-In/plugin.log`.
+
 ## Build from source
 
 Requirements: CMake 3.20 or later, a C++17 compiler (MSVC, Clang/llvm-mingw, or GCC), and Git. On Linux, install `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, and `libx11-dev`.

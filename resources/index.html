@@ -98,7 +98,25 @@
     -webkit-user-select: none; user-select: none;
   }
   .group { display: none; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
-  #root.tab-patch #patchhead, #root.tab-lib #libhead, #root.tab-chat #chathead { display: flex; }
+  #root.tab-patch #patchhead, #root.tab-lib #libhead, #root.tab-presets #presetshead, #root.tab-chat #chathead { display: flex; }
+#presets { display: none; flex-direction: column; min-height: 0; overflow: hidden; background: var(--bg); }
+#root.tab-presets #presets { display: flex; flex: 1 1 0; }
+#presetcats { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 8px; border-bottom: 1px solid var(--line); }
+.pcat { appearance: none; border: 1px solid var(--line); background: var(--bg2); color: var(--fg); border-radius: 999px; padding: 4px 11px; font: 500 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; cursor: pointer; }
+.pcat:hover { border-color: var(--accent); }
+.pcat.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+#presetgrid { flex: 1 1 0; overflow-y: auto; padding: 12px 14px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; align-content: start; }
+.pcard { display: flex; flex-direction: column; gap: 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.pcard.loaded { border-color: var(--accent); }
+.pcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pcard-name { font-weight: 600; font-size: 13px; color: var(--fg); }
+.pcard-badge { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.pcard-desc { font-size: 12px; line-height: 1.4; color: var(--muted); flex: 1 1 auto; }
+.pcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.pcard-src { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pempty { grid-column: 1 / -1; color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
+#presetsearch { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; font-size: 12px; width: 210px; outline: none; }
+#presetsearch:focus { border-color: var(--accent); }
   .spacer { flex: 1; }
   .vsep { width: 1px; height: 18px; background: var(--line); flex: none; margin: 0 2px; }
 
@@ -643,7 +661,8 @@
       <div id="tabs" role="tablist">
         <button id="tabpatch" class="tab on" role="tab" aria-selected="true" data-tip="The patch: this instance's code."><span class="dot"></span>patch</button>
         <button id="tablib" class="tab" role="tab" aria-selected="false" data-tip="The library: code your patches share, loaded before the patch. Each patch names its library; the default is built in, and you can make your own."><span class="dot"></span>library</button>
-        <button id="tabchat" class="tab chat" role="tab" aria-selected="false" aria-label="help" data-tip="Help: ask Claude for a patch, or a change to the patch or the library (&#8984;J; again to go back)"><svg class="i spark" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2c.3 3.4 1.9 5.2 5.6 5.8-3.7.6-5.3 2.4-5.6 5.8-.3-3.4-1.9-5.2-5.6-5.8C6.1 6.4 7.7 4.6 8 1.2z" fill="currentColor"/></svg><span class="dot"></span><span class="tl">help</span></button>
+        <button id="tabpresets" class="tab" role="tab" aria-selected="false" data-tip="Presets: categorized open-source synths and effects ready to load."><span class="dot"></span>presets</button>
+        <button id="tabchat" class="tab chat" role="tab" aria-selected="false" aria-label="help" data-tip="Help: ask Anthropic, OpenAI, or Gemini for a patch or edit (&#8984;J; again to go back)"><svg class="i spark" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2c.3 3.4 1.9 5.2 5.6 5.8-3.7.6-5.3 2.4-5.6 5.8-.3-3.4-1.9-5.2-5.6-5.8C6.1 6.4 7.7 4.6 8 1.2z" fill="currentColor"/></svg><span class="dot"></span><span class="tl">help</span></button>
       </div>
       <div class="group" id="patchhead">
         <button id="file" class="file" aria-haspopup="menu"><span class="ftext">untitled</span><span class="ftag">in this project only</span><svg class="i chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -660,11 +679,16 @@
         <button id="libcopy" class="btn primary" title="This library is read-only (built in, or one you received). Make my own copy: a library of yours with the same files, which this patch then uses.">Make my own copy</button>
         <span class="split" id="libsavesplit"><button id="libsave" class="btn primary" title="Save the library: writes the file and restarts this instance from scratch — fresh state, knobs kept (&#8984;S in this tab; &#8997;&#8679;&#8984;S: knobs to their defaults too)">Save</button><button id="libsavemore" class="btn primary more" aria-haspopup="menu" aria-expanded="false" aria-label="More ways to save the library" title="Save the library, restart with the knobs at their defaults"><svg class="i" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>
       </div>
+      <div class="group" id="presetshead">
+        <input id="presetsearch" type="search" placeholder="Filter presets (303, FM, pad, chorus…)" spellcheck="false">
+        <span id="presetcount" class="hint" style="margin-left:8px;"></span>
+        <span class="spacer"></span>
+      </div>
       <div class="group" id="chathead">
-        <span class="hint">Claude sees the patch and the library, and edits both.</span>
+        <span class="hint">AI Help (<span id="chatproviderlabel">Anthropic</span>) sees your patch and generates runnable JS edits.</span>
         <span class="spacer"></span>
         <button id="chatclear" class="btn ghost" title="Clear the conversation">Clear</button>
-        <button id="chatgear" class="btn icon" aria-label="Claude settings" title="Claude: API key, model, thinking"><svg class="i" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        <button id="chatgear" class="btn icon" aria-label="AI Help settings" title="AI Help: provider, API key, model"><svg class="i" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
       <span id="kbd" title="Keyboard input isn't reaching the editor. Click in the code; if that doesn't help, the host has the keyboard."><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>no focus</span>
       <span class="vsep"></span>
@@ -674,6 +698,10 @@
     </div>
     <div id="libeditor" class="pane"></div>
     <div id="editor" class="pane"></div>
+    <div id="presets">
+      <div id="presetcats"></div>
+      <div id="presetgrid"></div>
+    </div>
     <div id="chat" class="fresh">
       <div id="chatintro">
         <section class="half">
@@ -686,23 +714,27 @@
           <div class="links"><button class="try" data-help="api" title="docs/api.md on GitHub, in your browser">API reference ↗</button><button class="try" data-help="examples">Examples</button><button class="try" data-help="keys">Keyboard shortcuts</button></div>
         </section>
         <section class="half claude">
-          <h2>Ask Claude</h2>
-          <p>Describe a patch, or a change to this one. Claude reads the patch and its library, edits them, and sees whether they compile; each edit shows up here with its diff and a Revert button.</p>
+          <h2>Ask AI Help</h2>
+          <p>Describe a patch or change. Supports Anthropic, OpenAI, and Google Gemini API keys; each code suggestion has an Apply &amp; Save button and a Revert button.</p>
           <div class="tries">
             <button class="try">Make a warm pad that swells in slowly</button>
             <button class="try">Add a chorus to this patch</button>
             <button class="try">Why don’t I hear anything?</button>
             <button class="try">Explain what this patch does</button>
           </div>
-          <p class="needkey">Claude needs an Anthropic API key (usage is billed to your account). <button class="btn" id="chataddkey">Add a key…</button></p>
+          <p class="needkey">Add an Anthropic, OpenAI, or Gemini API key to start. <button class="btn" id="chataddkey">Add a key…</button></p>
         </section>
       </div>
       <div id="transcript"></div>
       <div class="composer">
         <textarea id="chatinput" rows="1" placeholder="Ask for a patch, or a change… (&#8984;&#8629; to send)"></textarea>
         <div class="crow">
-          <select id="chatmodel" class="file" title="The model for the next turn (the gear says more about each)"></select>
-          <select id="chateffort" class="file" title="Effort: how hard the model thinks before answering"><option value="low">low</option><option value="medium">medium</option><option value="high" selected>high</option><option value="xhigh">extra high</option><option value="max">max</option></select>
+          <select id="chatprovider" class="file" title="AI provider">
+            <option value="anthropic">Anthropic</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Gemini</option>
+          </select>
+          <select id="chatmodel" class="file" title="Model for the next turn"></select>
           <span class="spacer"></span>
           <button id="chatstop" class="btn" title="Stop (Esc)"><svg class="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>
           <button id="chatsend" class="btn" title="Send (&#8984;&#8629;)"><svg class="i" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></button>
@@ -743,18 +775,18 @@
   </div>
 </div>
 <div class="sheetwrap" id="claudesheet">
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Claude">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="AI Help Settings">
     <button class="btn icon x" data-close aria-label="Close" title="Close (Esc)"><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <h2><svg class="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2c.3 3.4 1.9 5.2 5.6 5.8-3.7.6-5.3 2.4-5.6 5.8-.3-3.4-1.9-5.2-5.6-5.8C6.1 6.4 7.7 4.6 8 1.2z" fill="currentColor"/></svg> Claude</h2>
-    <p class="lede">Runs on your own Anthropic API key; what it uses is billed to that key's account.</p>
+    <h2><svg class="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2c.3 3.4 1.9 5.2 5.6 5.8-3.7.6-5.3 2.4-5.6 5.8-.3-3.4-1.9-5.2-5.6-5.8C6.1 6.4 7.7 4.6 8 1.2z" fill="currentColor"/></svg> AI Help Settings</h2>
+    <p class="lede">Choose Anthropic, OpenAI, or Google Gemini and enter your own API key.</p>
+    <div class="sec row"><span class="lbl">Provider<span class="sub">Each provider stores its own API key locally in ~/Music/Universal Plug-In/ai-settings.json.</span></span><span class="seg" id="providerseg"><button data-provider="anthropic" class="on">Anthropic</button><button data-provider="openai">OpenAI</button><button data-provider="gemini">Gemini</button></span></div>
     <div class="sec">
-      <div class="row"><span class="lbl">API key<span class="sub">Kept on this Mac, in the plug-in's own container (not in ~/Music). Never shown here.</span></span>
+      <div class="row"><span class="lbl">API key<span class="sub">Stored locally on this machine, never saved in REAPER project files.</span></span>
         <span class="keysaved" id="keysaved"><span class="dot ok"></span>saved <button class="btn" id="keyreplace">Replace&hellip;</button></span></div>
       <div class="keyform" id="keyform" style="margin-top:8px"><input id="chatkey" type="password" placeholder="sk-ant-&hellip;" spellcheck="false" autocomplete="off"><button id="chatkeysave" class="btn primary">Save</button></div>
-      <div class="sub" id="keyhint" style="margin-top:6px">No key yet? Make one at <a href="#" data-url="https://console.anthropic.com/settings/keys">console.anthropic.com</a>.</div>
+      <div class="sub" id="keyhint" style="margin-top:6px"></div>
     </div>
     <div class="sec"><div class="lbl">Model<span class="sub">For the next turn; the menu under the prompt switches it too.</span></div><div class="models" id="models"></div></div>
-    <div class="sec row"><label class="lbl" for="chatthink">Show Claude's thinking<span class="sub">A summary in the transcript, as it thinks.</span></label><input type="checkbox" class="switch" id="chatthink"></div>
   </div>
 </div>
 <div id="srstatus" class="sr" aria-live="polite"></div>
@@ -840,28 +872,29 @@
   var lastCodeTab = 'patch';   // where ⌘J goes back to
   var errMarks = { patch: null, lib: null };   // the line each editor marks (see showErrorAtLine)
   try { localStorage.removeItem('split'); localStorage.removeItem('chatOpen'); localStorage.removeItem('chatW'); } catch (e) {}   // older builds
-  var TAB_EL = { lib: 'tablib', patch: 'tabpatch', chat: 'tabchat' };
-  document.getElementById('tabchat').title = document.getElementById('tabchat').getAttribute('data-tip');   // the code tabs' tips come with their pills
+  var TAB_EL = { lib: 'tablib', patch: 'tabpatch', presets: 'tabpresets', chat: 'tabchat' };
+  document.getElementById('tabchat').title = document.getElementById('tabchat').getAttribute('data-tip');
+  document.getElementById('tabpresets').title = document.getElementById('tabpresets').getAttribute('data-tip');
   function showTab(which) {
     tab = which;
     if (noticeTab && noticeTab !== which && typeof hideSwitchNotice === 'function') hideSwitchNotice();
-    if (which !== 'chat') { activeCm = which === 'lib' ? cmLib : cm; lastCodeTab = which; }
+    if (which === 'patch' || which === 'lib') { activeCm = which === 'lib' ? cmLib : cm; lastCodeTab = which; }
     rootEl.className = 'tab-' + which + (libFrozen() ? ' lib-frozen' : '');
-    document.body.classList.toggle('on-chat', which === 'chat');   // the notice and toasts sit above the composer
+    document.body.classList.toggle('on-chat', which === 'chat');
     Object.keys(TAB_EL).forEach(function (k) { var t = document.getElementById(TAB_EL[k]); t.classList.toggle('on', k === which); t.setAttribute('aria-selected', k === which ? 'true' : 'false'); });
     cm.refresh(); cmLib.refresh();
     if (window.__uiTab) window.__uiTab();
-    // Only the showing editor is in the Tab order: the other sits at zero height, and Tab
-    // into it lost the focus somewhere invisible. (The help tab: neither.)
     cm.getInputField().tabIndex = which === 'patch' ? 0 : -1;
-    cmLib.getInputField().tabIndex = which === 'lib' ? 0 : -1;   // the patch's UI is smaller on the help tab
+    cmLib.getInputField().tabIndex = which === 'lib' ? 0 : -1;
     var m = errMarks[which];
     if (m) { var n = m.editor.getLineNumber(m.line); if (n !== null) m.editor.scrollIntoView({ line: n, ch: 0 }, 80); }
   }
   Object.keys(TAB_EL).forEach(function (which) {
     document.getElementById(TAB_EL[which]).addEventListener('click', function () {
       showTab(which);
-      if (which === 'chat') document.getElementById('chatinput').focus(); else activeCm.focus();
+      if (which === 'chat') document.getElementById('chatinput').focus();
+      else if (which === 'presets') document.getElementById('presetsearch').focus();
+      else activeCm.focus();
     });
   });
   showTab('patch');
@@ -870,8 +903,8 @@
   cmLib.getInputField().setAttribute('aria-label', 'Library code');
   // ←/→ between the tabs (the tab list's own keys); the tab is picked, the focus stays on it.
   document.getElementById('tabs').addEventListener('keydown', function (e) {
-    var order = ['patch', 'lib', 'chat'], i = order.indexOf(tab);
-    var to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: 2 }[e.key];
+    var order = ['patch', 'lib', 'presets', 'chat'], i = order.indexOf(tab);
+    var to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: 3 }[e.key];
     if (to == null) return;
     e.preventDefault();
     var which = order[(to + 3) % 3];
@@ -1271,7 +1304,7 @@
   document.addEventListener('keydown', function (e) {
     if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S' || e.code === 'KeyS')) {
       e.preventDefault();
-      if (tab === 'chat') return;   // nothing to save from the help tab
+      if (tab === 'chat' || tab === 'presets') return;   // nothing to save from help or presets tab
       if (activeCm === cmLib) saveLibrary(e.altKey && e.shiftKey);
       else save(e.altKey && e.shiftKey ? 'reload' : e.shiftKey ? 'restart' : 'save');
     }
@@ -2047,6 +2080,7 @@
 <script src="complete.js"></script>
 <script>completeAttach(cm); completeAttach(cmLib); completeSettings(document.getElementById('suggestseg'), document.getElementById('hintswitch'));</script>
 <script src="knobs.js"></script>
+<script src="presets.js"></script>
 <script src="chat.js"></script>
 <script src="ui-host.js"></script>
 <!-- Ready only now: native answers 'ready' with calls into chat.js and ui-host.js

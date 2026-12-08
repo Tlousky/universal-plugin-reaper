@@ -36,6 +36,7 @@ public:
     void linkPatch(const std::string &name);
     void unlinkPatch();
     bool loadExample(const std::string &name);
+    bool loadPreset(const std::string &file);
     bool createPatch(const std::string &name, const std::string &code);
     bool deletePatch(const std::string &name);
     void queueMidiFromUI(uint8_t status, uint8_t d1, uint8_t d2);
