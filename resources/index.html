@@ -1371,8 +1371,9 @@
     sel.style.width = Math.ceil(measureCtx.measureText(o.textContent).width + pad + 2) + 'px';
   }
   window.__fitSelect = fitSelect;
-  ['chatmodel', 'chateffort'].forEach(function (id) {
+  ['chatprovider', 'chatmodel'].forEach(function (id) {
     var el = document.getElementById(id);
+    if (!el) return;
     el.addEventListener('change', function () { setTimeout(function () { fitSelect(el); }, 0); });   // after the menu's own handler, which may put the value back
     new MutationObserver(function () { fitSelect(el); }).observe(el, { childList: true, subtree: true });
   });

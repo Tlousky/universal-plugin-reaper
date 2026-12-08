@@ -182,6 +182,11 @@ struct UPEditor::Impl {
             if (msg.hasObjectMember("name") && msg["name"].isString()) {
                 plugin.deletePatch(std::string(msg["name"].getString()));
             }
+        } else if (type == "uiTrace") {
+            if (msg.hasObjectMember("text") && msg["text"].isString()) {
+                std::ofstream lf(plugin.store().userRoot() / "plugin.log", std::ios::app);
+                if (lf) lf << "[UI] " << msg["text"].getString() << '\n';
+            }
         } else if (type == "openURL") {
             if (msg.hasObjectMember("url") && msg["url"].isString()) {
                 std::string url = std::string(msg["url"].getString());
