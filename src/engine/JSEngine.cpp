@@ -743,7 +743,8 @@ static bool jse_create_context(JSEngine *e) {
     e->qjsRt = JS_NewRuntime();
     if (!e->qjsRt) return false;
     JS_SetInterruptHandler(e->qjsRt, jse_interrupt_handler, e);
-    JS_SetMaxStackSize(e->qjsRt, 2u * 1024u * 1024u);
+    JS_SetMaxStackSize(e->qjsRt, 512u * 1024u);
+    JS_UpdateStackTop(e->qjsRt);
 
     e->ctx = JS_NewContext(e->qjsRt);
     if (!e->ctx) {
@@ -957,6 +958,7 @@ done:
 }
 
 static bool jse_check_syntax_live(JSEngine *e, const char *source, const char *urlName) {
+    JS_UpdateStackTop(e->qjsRt);
     jse_arm_watchdog(e, JSE_LIMIT_COMPILE);
     JSValue v = JS_Eval(e->ctx, source, std::strlen(source), urlName,
                         JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
@@ -981,6 +983,8 @@ extern "C" bool JSEngineCheckSyntax(const char *source, bool asPatch, const char
 
     JSRuntime *rt = JS_NewRuntime();
     if (!rt) return true;
+    JS_SetMaxStackSize(rt, 512u * 1024u);
+    JS_UpdateStackTop(rt);
     JSContext *ctx = JS_NewContext(rt);
     if (!ctx) { JS_FreeRuntime(rt); return true; }
 
@@ -1214,6 +1218,11 @@ extern "C" void JSEnginePushMIDI(JSEngine *e, uint32_t frameOffset,
 
 extern "C" bool JSEngineProcess(JSEngine *e, uint32_t frames) {
     if (!e->allocated) return false;
+
+    // Audio hosts (including REAPER) may invoke process() from different worker
+    // threads across blocks. Refresh QuickJS's stack top on every block so
+    // js_check_stack_overflow() compares against the active thread's stack.
+    if (e->qjsRt) JS_UpdateStackTop(e->qjsRt);
 
     if (e->pendingReset.exchange(false, std::memory_order_acq_rel)) {
         jse_teardown_context(e);

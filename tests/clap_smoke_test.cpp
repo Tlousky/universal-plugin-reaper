@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -191,13 +192,41 @@ int main(int argc, char **argv) {
     if (!plug->activate(plug, 48000.0, 1, 512) || !plug->start_processing(plug))
         return fail("activate / start_processing failed"), 1;
 
-    double rms = renderBlocks(plug, 30, true);
+    // Multi-thread audio worker pool test (REAPER runs process() on different worker threads):
+    // Run block 0 on a fresh worker thread (typically higher stack address on Windows),
+    // then run subsequent blocks on the main thread (lower stack address) and other workers.
+    double firstRms = 0.0;
+    {
+        std::thread t0([&]() { firstRms = renderBlocks(plug, 10, true); });
+        t0.join();
+    }
+    if (firstRms < 0.01 || firstRms > 2.0) {
+        std::fprintf(stderr, "FAIL: initial worker thread audio RMS %.6f\n", firstRms);
+        return 1;
+    }
+    double rms = renderBlocks(plug, 20, false);
     if (rms < 0.01 || rms > 2.0) {
-        std::fprintf(stderr, "FAIL: unexpected audio RMS %.6f\n", rms);
+        std::fprintf(stderr, "FAIL: main thread after worker audio RMS %.6f (QuickJS stack_top mismatch)\n", rms);
         return 1;
     }
     plug->on_main_thread(plug);
-    std::printf("PASS  rendered audio (rms=%.6f)\n", rms);
+    std::printf("PASS  rendered audio across worker -> main thread (rms=%.6f)\n", rms);
+
+    double workerRms = 0.0;
+    for (int t = 0; t < 4; ++t) {
+        std::thread worker([&]() {
+            volatile char stackPad[64 * 1024];
+            stackPad[0] = static_cast<char>(t);
+            (void)stackPad[0];
+            workerRms = renderBlocks(plug, 10, false);
+        });
+        worker.join();
+        if (workerRms < 0.01 || workerRms > 2.0) {
+            std::fprintf(stderr, "FAIL: worker thread %d audio RMS %.6f (stack top mismatch / muted)\n", t, workerRms);
+            return 1;
+        }
+    }
+    std::printf("PASS  multi-thread audio worker pool (4 threads, rms=%.6f)\n", workerRms);
 
     // State save + load round-trip on a fresh instance
     MemStream mem;

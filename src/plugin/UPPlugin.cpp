@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <sstream>
 
 #ifdef _WIN32
@@ -719,6 +720,22 @@ void UPPlugin::pollMainThread() {
             hostParams_->rescan(host_, flags);
         }
         if (editor_) editor_->pushParamDecls(paramDeclsJSON());
+    }
+
+    char status[JSE_STATUS_CAP]{}, libErr[JSE_STATUS_CAP]{}, logBuf[JSE_LOG_CAP]{};
+    bool isError = false;
+    if (JSEngineCopyStatus(engine_, status, sizeof(status), &isError,
+                           libErr, sizeof(libErr), logBuf, sizeof(logBuf))) {
+        std::ofstream lf(store_->userRoot() / "plugin.log", std::ios::app);
+        if (lf) {
+            if (status[0]) lf << (isError ? "[ERROR] " : "[STATUS] ") << status << '\n';
+            if (libErr[0]) lf << "[LIB_ERROR] " << libErr << '\n';
+            if (logBuf[0]) lf << logBuf;
+        }
+        if (editor_) {
+            if (status[0] || libErr[0]) editor_->pushStatus(status, isError, libErr);
+            if (logBuf[0]) editor_->appendLog(logBuf);
+        }
     }
 
     serviceMedia();

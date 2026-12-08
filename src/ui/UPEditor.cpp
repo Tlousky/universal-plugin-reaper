@@ -395,18 +395,6 @@ bool UPEditor::hide() {
 void UPEditor::poll() {
     if (!impl_->pageReady) return;
 
-    char status[JSE_STATUS_CAP]{}, libErr[JSE_STATUS_CAP]{}, logBuf[JSE_LOG_CAP]{};
-    bool isError = false;
-    if (JSEngineCopyStatus(impl_->plugin.engine(), status, sizeof(status), &isError,
-                           libErr, sizeof(libErr), logBuf, sizeof(logBuf))) {
-        if (status[0] || libErr[0]) {
-            pushStatus(status, isError, libErr);
-        }
-        if (logBuf[0]) {
-            appendLog(logBuf);
-        }
-    }
-
     bool alive = impl_->plugin.isEngineAlive();
     if (alive != impl_->engineAlive || !impl_->engineAlivePushed) {
         impl_->engineAlive = alive;

@@ -54,7 +54,7 @@ jobs:
         if: runner.os == 'Windows'
 
       - name: Run JS runtime tests
-        run: node --test tests/js
+        run: node -e "const fs=require('fs'),cp=require('child_process'); cp.execFileSync(process.execPath,['--test',...fs.readdirSync('tests/js').filter(f=>f.endsWith('.test.js')).sort().map(f=>'tests/js/'+f)],{stdio:'inherit'})"
 
       - name: Run CLAP plugin smoke test
         run: ${{ matrix.smoke_path }} ${{ matrix.plugin_path }}
