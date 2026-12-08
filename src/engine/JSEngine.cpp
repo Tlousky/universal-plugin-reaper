@@ -172,7 +172,7 @@ static int jse_interrupt_handler(JSContext *ctx, void *opaque) {
     (void)ctx;
     auto *e = static_cast<JSEngine *>(opaque);
     if (!e || !e->watchdogArmed) return 0;
-    if ((++e->interruptChecks & 255u) != 0) return 0;
+    if ((++e->interruptChecks & 16383u) != 0) return 0;
     if (std::chrono::steady_clock::now() >= e->watchdogDeadline) {
         e->watchdogFired = true;
         return 1;

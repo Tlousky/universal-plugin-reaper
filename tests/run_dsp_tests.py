@@ -92,13 +92,35 @@ def main() -> int:
     catalog_path = ROOT / "resources" / "presets" / "catalog.json"
     if catalog_path.exists():
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        chord_midi = (
+            "--midi 0:90306e --midi 0:90346e --midi 0:90376e "
+            "--midi 0:903c6e --midi 0:90406e --midi 0:90436e"
+        )
         for entry in catalog:
             patch = ROOT / "resources" / "presets" / entry["file"]
             if entry.get("type") == "effect":
-                args_str = "--input sine --blocks 80 --expect-rms 0:0.05:1"
+                args_str = "--input sine:220:0.3 --sr 48000 --frames 256 --blocks 80 --expect-rms 0:0.05:0.95"
             else:
-                args_str = "--midi 0:903C64 --blocks 160 --expect-rms 0:0.005:1"
+                args_str = f"{chord_midi} --sr 48000 --frames 256 --blocks 160 --expect-rms 0:0.005:0.95"
             ok, detail = run_case(uprender, patch, args_str, 0)
+            if ok:
+                m_ch = re.search(r"ch0\s+rms=(\S+)\s+peak=(\S+)", detail)
+                if not m_ch:
+                    ok = False
+                    detail = f"missing ch0 rms/peak in output\n{detail}"
+                else:
+                    rms_s, peak_s = m_ch.group(1), m_ch.group(2)
+                    try:
+                        rms_v, peak_v = float(rms_s), float(peak_s)
+                    except ValueError:
+                        rms_v, peak_v = float("nan"), float("nan")
+                    import math
+                    if not (math.isfinite(rms_v) and math.isfinite(peak_v)):
+                        ok = False
+                        detail = f"non-finite audio output rms={rms_s} peak={peak_s}"
+                    elif peak_v > 0.999:
+                        ok = False
+                        detail = f"clipping peak={peak_v:.6f} > 0.999"
             rel = patch.relative_to(ROOT).as_posix()
             if ok:
                 passed += 1

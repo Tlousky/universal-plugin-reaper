@@ -569,8 +569,21 @@ clap_process_status UPPlugin::process(const clap_process_t *proc) {
             float *dst = proc->audio_outputs[0].data32[ch];
             const float *src = ok ? JSEngineOutputChannel(engine_, ch) : nullptr;
             if (!dst) continue;
-            if (src) std::memcpy(dst, src, frames * sizeof(float));
-            else std::memset(dst, 0, frames * sizeof(float));
+            if (src) {
+                // Sanitize NaN/Inf and apply transparent soft ceiling so a patch can
+                // never clip past 0 dBFS or trigger REAPER's auto-mute.
+                for (uint32_t i = 0; i < frames; ++i) {
+                    float s = src[i];
+                    if (!std::isfinite(s)) {
+                        s = 0.0f;
+                    } else if (s > 0.95f || s < -0.95f) {
+                        s = std::tanh(s);
+                    }
+                    dst[i] = s;
+                }
+            } else {
+                std::memset(dst, 0, frames * sizeof(float));
+            }
         }
     }
 

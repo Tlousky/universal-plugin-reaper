@@ -47,6 +47,10 @@ target_include_directories(up_engine PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/engine
 )
 target_link_libraries(up_engine PUBLIC qjs)
+if(NOT MSVC)
+    target_compile_options(qjs PRIVATE $<$<CONFIG:Release>:-O3>)
+    target_compile_options(up_engine PRIVATE $<$<CONFIG:Release>:-O3>)
+endif()
 if(MSVC)
     target_compile_definitions(up_engine PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
 endif()
