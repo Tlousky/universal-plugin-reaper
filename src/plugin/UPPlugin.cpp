@@ -202,7 +202,6 @@ static bool paramsGetInfo(const clap_plugin_t *p, uint32_t index, clap_param_inf
     std::memset(info, 0, sizeof(*info));
     info->id = index;
     info->flags = CLAP_PARAM_IS_AUTOMATABLE;
-    if (d.used && d.step > 0.0f) info->flags |= CLAP_PARAM_IS_STEPPED;
     std::snprintf(info->name, sizeof(info->name), "%s",
                   (d.used && d.name[0]) ? d.name : ("Knob " + std::to_string(index + 1)).c_str());
     info->module[0] = '\0';
@@ -513,15 +512,16 @@ void UPPlugin::emitPendingUiParamEvents(const clap_output_events_t *out) {
 
     for (const auto &c : pending) {
         if (c.index >= JSE_MAX_PARAMS) continue;
-        if (c.gesture == 1 || c.gesture == 2) {
+        auto pushGesture = [&](uint16_t type) {
             clap_event_param_gesture_t gev{};
             gev.header.size = sizeof(gev);
             gev.header.time = 0;
             gev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
-            gev.header.type = (c.gesture == 1) ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END;
+            gev.header.type = type;
             gev.param_id = c.index;
             out->try_push(out, &gev.header);
-        }
+        };
+        if (c.gesture == 1 || c.gesture == 0) pushGesture(CLAP_EVENT_PARAM_GESTURE_BEGIN);
         clap_event_param_value_t pev{};
         pev.header.size = sizeof(pev);
         pev.header.time = 0;
@@ -534,12 +534,13 @@ void UPPlugin::emitPendingUiParamEvents(const clap_output_events_t *out) {
         pev.key = -1;
         pev.value = JSEParamToPosition(&decls[c.index], c.value);
         out->try_push(out, &pev.header);
+        if (c.gesture == 2 || c.gesture == 0) pushGesture(CLAP_EVENT_PARAM_GESTURE_END);
     }
 }
 
 clap_process_status UPPlugin::process(const clap_process_t *proc) {
     lastRenderMs_.store(nowMs(), std::memory_order_relaxed);
-    const uint32_t frames = proc->frames_count;
+    const uint32_t frames = std::min(proc->frames_count, maxFrames_);
     if (frames == 0) return CLAP_PROCESS_CONTINUE;
 
     JSEngineClearMIDI(engine_);
@@ -585,20 +586,28 @@ void UPPlugin::flushParams(const clap_input_events_t *in, const clap_output_even
 bool UPPlugin::saveState(const clap_ostream_t *stream) const {
     if (!stream || !stream->write) return false;
     std::string src, lib, linked;
+    JSEParamDecl decls[JSE_MAX_PARAMS];
     {
         std::lock_guard<std::mutex> lock(stateLock_);
         src = sourceCode_;
         lib = libraryCode_;
         linked = linkedPatch_;
+        std::memcpy(decls, paramDecls_, sizeof(decls));
     }
     float vals[JSE_MAX_PARAMS];
     JSEngineCopyParamValues(engine_, vals);
 
     std::ostringstream ss;
+    ss.imbue(std::locale::classic());
     ss << "{\"version\":1,\"source\":" << UPStore::jsonEscape(src)
        << ",\"library\":" << UPStore::jsonEscape(lib)
        << ",\"linkedPatch\":" << UPStore::jsonEscape(linked)
-       << ",\"params\":[";
+       << ",\"paramNames\":[";
+    for (uint32_t i = 0; i < JSE_MAX_PARAMS; ++i) {
+        if (i > 0) ss << ',';
+        ss << UPStore::jsonEscape(decls[i].used ? decls[i].name : "");
+    }
+    ss << "],\"params\":[";
     for (uint32_t i = 0; i < JSE_MAX_PARAMS; ++i) {
         if (i > 0) ss << ',';
         ss << (std::isfinite(vals[i]) ? vals[i] : 0.0f);
@@ -636,6 +645,36 @@ bool UPPlugin::loadState(const clap_istream_t *stream) {
     float vals[JSE_MAX_PARAMS]{};
     bool hasParams = extractJsonFloatArray(data, "params", vals);
 
+    // Seed previous param names so restored values are preserved on first compile
+    JSEParamDecl restoredDecls[JSE_MAX_PARAMS]{};
+    bool hasNames = false;
+    auto np = data.find("\"paramNames\"");
+    if (np != std::string::npos) {
+        auto lb = data.find('[', np);
+        auto rb = data.find(']', lb);
+        if (lb != std::string::npos && rb != std::string::npos) {
+            size_t p = lb + 1;
+            uint32_t idx = 0;
+            while (p < rb && idx < JSE_MAX_PARAMS) {
+                auto q1 = data.find('"', p);
+                if (q1 == std::string::npos || q1 >= rb) break;
+                size_t q2 = q1 + 1;
+                std::string nm;
+                while (q2 < rb && data[q2] != '"') {
+                    if (data[q2] == '\\' && q2 + 1 < rb) ++q2;
+                    nm.push_back(data[q2++]);
+                }
+                if (!nm.empty()) {
+                    restoredDecls[idx].used = true;
+                    std::snprintf(restoredDecls[idx].name, sizeof(restoredDecls[idx].name), "%s", nm.c_str());
+                    hasNames = true;
+                }
+                ++idx;
+                p = q2 + 1;
+            }
+        }
+    }
+
     {
         std::lock_guard<std::mutex> lock(stateLock_);
         if (hasSrc) sourceCode_ = src;
@@ -652,7 +691,8 @@ bool UPPlugin::loadState(const clap_istream_t *stream) {
         JSEngineSetLibrarySource(engine_, lib.c_str(), libraryName_.c_str());
     }
     if (hasSrc) {
-        JSEngineSetPendingSource(engine_, src.c_str());
+        if (hasNames) JSEngineSetPendingSourceWithDecls(engine_, src.c_str(), restoredDecls);
+        else JSEngineSetPendingSource(engine_, src.c_str());
     }
     if (editor_) {
         if (hasSrc) editor_->pushCode(src, false);
@@ -861,7 +901,9 @@ void UPPlugin::copyParamDecls(JSEParamDecl out[JSE_MAX_PARAMS]) const {
 std::string UPPlugin::paramDeclsJSON() const {
     JSEParamDecl decls[JSE_MAX_PARAMS];
     copyParamDecls(decls);
+    auto safeNum = [](float v) { return std::isfinite(v) ? v : 0.0f; };
     std::ostringstream ss;
+    ss.imbue(std::locale::classic());
     ss << '[';
     bool first = true;
     for (uint32_t i = 0; i < JSE_MAX_PARAMS; ++i) {
@@ -869,12 +911,12 @@ std::string UPPlugin::paramDeclsJSON() const {
         if (!d.used) continue;
         if (!first) ss << ',';
         first = false;
-        ss << "{\"index\":" << i
+        ss << "{\"i\":" << i
            << ",\"name\":" << UPStore::jsonEscape(d.name)
-           << ",\"min\":" << d.min
-           << ",\"max\":" << d.max
-           << ",\"default\":" << d.def
-           << ",\"step\":" << d.step
+           << ",\"min\":" << safeNum(d.min)
+           << ",\"max\":" << safeNum(d.max)
+           << ",\"def\":" << safeNum(d.def)
+           << ",\"step\":" << safeNum(d.step)
            << ",\"curve\":" << (d.curve == 1 ? "\"log\"" : "\"linear\"")
            << ",\"unit\":" << UPStore::jsonEscape(d.unit);
         if (d.choices[0]) {

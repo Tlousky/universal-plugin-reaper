@@ -17,7 +17,7 @@ jobs:
             smoke_path: build/clap_smoke_test.exe
           - os: macos-latest
             artifact: UniversalPlugin-macos
-            plugin_path: build/UniversalPlugin.clap
+            plugin_path: build/UniversalPlugin.clap/Contents/MacOS/UniversalPlugin
             smoke_path: build/clap_smoke_test
           - os: ubuntu-latest
             artifact: UniversalPlugin-linux-x64
@@ -31,7 +31,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -54,7 +54,7 @@ jobs:
         if: runner.os == 'Windows'
 
       - name: Run JS runtime tests
-        run: node --test "tests/js/*.test.js"
+        run: node --test tests/js
 
       - name: Run CLAP plugin smoke test
         run: ${{ matrix.smoke_path }} ${{ matrix.plugin_path }}

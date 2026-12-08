@@ -98,7 +98,7 @@ if(WIN32)
     )
 elseif(APPLE)
     enable_language(OBJCXX)
-    set_source_files_properties(src/ui/UPEditor.cpp PROPERTIES COMPILE_FLAGS "-x objective-c++")
+    set_source_files_properties(src/ui/UPEditor.cpp PROPERTIES COMPILE_FLAGS "-x objective-c++ -fobjc-arc")
     target_link_libraries(UniversalPlugin PRIVATE
         "-framework Cocoa"
         "-framework WebKit"
@@ -128,12 +128,20 @@ else()
     )
 endif()
 
-# Copy resources next to the built plugin so REAPER and smoke tests find runtime.js & index.html
-add_custom_command(TARGET UniversalPlugin POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        ${CMAKE_CURRENT_SOURCE_DIR}/resources
-        ${CMAKE_BINARY_DIR}/resources
-)
+# Copy resources next to the built plugin (and inside the macOS .clap bundle)
+if(APPLE)
+    add_custom_command(TARGET UniversalPlugin POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/resources
+            $<TARGET_BUNDLE_CONTENT_DIR:UniversalPlugin>/Resources
+    )
+else()
+    add_custom_command(TARGET UniversalPlugin POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/resources
+            ${CMAKE_BINARY_DIR}/resources
+    )
+endif()
 
 # Dynamic CLAP host validation smoke test
 add_executable(clap_smoke_test

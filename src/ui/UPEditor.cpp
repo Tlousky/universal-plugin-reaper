@@ -45,69 +45,6 @@ std::string mimeTypeForPath(const std::string &path) {
     return "application/octet-stream";
 }
 
-// Minimal JSON field extractors for bridge messages
-bool jsonGetString(const std::string &json, const std::string &key, std::string &out) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return false;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return false;
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == '\r')) ++pos;
-    if (pos >= json.size() || json[pos] != '"') return false;
-    ++pos;
-    std::string res;
-    while (pos < json.size()) {
-        char c = json[pos++];
-        if (c == '"') { out = std::move(res); return true; }
-        if (c == '\\' && pos < json.size()) {
-            char esc = json[pos++];
-            switch (esc) {
-                case '"': res.push_back('"'); break;
-                case '\\': res.push_back('\\'); break;
-                case '/': res.push_back('/'); break;
-                case 'b': res.push_back('\b'); break;
-                case 'f': res.push_back('\f'); break;
-                case 'n': res.push_back('\n'); break;
-                case 'r': res.push_back('\r'); break;
-                case 't': res.push_back('\t'); break;
-                default: res.push_back(esc); break;
-            }
-        } else {
-            res.push_back(c);
-        }
-    }
-    return false;
-}
-
-bool jsonGetBool(const std::string &json, const std::string &key, bool &out) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return false;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return false;
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
-    if (json.compare(pos, 4, "true") == 0) { out = true; return true; }
-    if (json.compare(pos, 5, "false") == 0) { out = false; return true; }
-    return false;
-}
-
-bool jsonGetDouble(const std::string &json, const std::string &key, double &out) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return false;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return false;
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
-    char *end = nullptr;
-    double v = std::strtod(json.c_str() + pos, &end);
-    if (end == json.c_str() + pos) return false;
-    out = v;
-    return true;
-}
-
 } // namespace
 
 struct UPEditor::Impl {
@@ -142,8 +79,14 @@ struct UPEditor::Impl {
     }
 
     void handleMessage(const std::string &json) {
-        std::string type;
-        if (!jsonGetString(json, "type", type)) return;
+        choc::value::Value msg;
+        try {
+            msg = choc::json::parse(json);
+        } catch (...) {
+            return;
+        }
+        if (!msg.isObject() || !msg.hasObjectMember("type")) return;
+        std::string type = std::string(msg["type"].getWithDefault<std::string>({}));
 
         if (type == "ready") {
             pageReady = true;
@@ -163,76 +106,80 @@ struct UPEditor::Impl {
             callJS("if(window.__setListedParameters)window.__setListedParameters(64,64);");
             JSEngineRepublishStatus(plugin.engine());
         } else if (type == "save") {
-            std::string code;
-            if (jsonGetString(json, "code", code)) {
-                bool reset = false, reload = false;
-                jsonGetBool(json, "reset", reset);
-                jsonGetBool(json, "reload", reload);
+            if (msg.hasObjectMember("code") && msg["code"].isString()) {
+                std::string code = std::string(msg["code"].getString());
+                bool reset = msg.hasObjectMember("reset") && msg["reset"].getWithDefault<bool>(false);
+                bool reload = msg.hasObjectMember("reload") && msg["reload"].getWithDefault<bool>(false);
                 plugin.setSourceCode(code, reset, reload);
             }
         } else if (type == "saveLibrary") {
-            std::string code;
-            if (jsonGetString(json, "code", code)) {
-                plugin.setLibraryCode(code, "library.js");
+            if (msg.hasObjectMember("code") && msg["code"].isString()) {
+                plugin.setLibraryCode(std::string(msg["code"].getString()), "library.js");
             }
         } else if (type == "setParam") {
-            double idx = 0, val = 0;
-            if (jsonGetDouble(json, "index", idx) && jsonGetDouble(json, "value", val)) {
-                std::string gesture;
-                jsonGetString(json, "gesture", gesture);
-                plugin.setParamFromUI(static_cast<uint32_t>(idx), static_cast<float>(val), gesture);
+            if (msg.hasObjectMember("index") && msg.hasObjectMember("value")) {
+                double idx = msg["index"].getWithDefault<double>(-1.0);
+                double val = msg["value"].getWithDefault<double>(0.0);
+                if (idx >= 0.0) {
+                    std::string gesture = msg.hasObjectMember("gesture") && msg["gesture"].isString()
+                                              ? std::string(msg["gesture"].getString())
+                                              : "";
+                    plugin.setParamFromUI(static_cast<uint32_t>(idx), static_cast<float>(val), gesture);
+                }
             }
         } else if (type == "midi") {
-            double s = 0, d1 = 0, d2 = 0;
-            if (jsonGetDouble(json, "status", s) && jsonGetDouble(json, "d1", d1) && jsonGetDouble(json, "d2", d2)) {
-                int st = static_cast<int>(s);
+            if (msg.hasObjectMember("status") && msg.hasObjectMember("d1") && msg.hasObjectMember("d2")) {
+                int st = static_cast<int>(msg["status"].getWithDefault<double>(0.0));
+                int d1 = static_cast<int>(msg["d1"].getWithDefault<double>(0.0));
+                int d2 = static_cast<int>(msg["d2"].getWithDefault<double>(0.0));
                 if (st >= 0x80 && st <= 0xEF) {
                     plugin.queueMidiFromUI(
                         static_cast<uint8_t>(st),
-                        static_cast<uint8_t>(std::max(0, std::min(127, static_cast<int>(d1)))),
-                        static_cast<uint8_t>(std::max(0, std::min(127, static_cast<int>(d2)))));
+                        static_cast<uint8_t>(std::max(0, std::min(127, d1))),
+                        static_cast<uint8_t>(std::max(0, std::min(127, d2))));
                 }
             }
         } else if (type == "loadExample") {
-            std::string name;
-            if (jsonGetString(json, "name", name)) {
-                plugin.loadExample(name);
+            if (msg.hasObjectMember("name") && msg["name"].isString()) {
+                plugin.loadExample(std::string(msg["name"].getString()));
             }
         } else if (type == "linkPatch") {
-            std::string name;
-            if (jsonGetString(json, "name", name)) {
-                plugin.linkPatch(name);
+            if (msg.hasObjectMember("name") && msg["name"].isString()) {
+                plugin.linkPatch(std::string(msg["name"].getString()));
             }
         } else if (type == "unlinkPatch") {
             plugin.unlinkPatch();
         } else if (type == "newPatch") {
-            std::string name, kind;
-            if (jsonGetString(json, "name", name)) {
+            if (msg.hasObjectMember("name") && msg["name"].isString()) {
+                std::string name = std::string(msg["name"].getString());
                 if (name.size() < 3 || name.substr(name.size() - 3) != ".js") name += ".js";
-                jsonGetString(json, "kind", kind);
-                if (kind.empty()) kind = "synth";
+                std::string kind = msg.hasObjectMember("kind") && msg["kind"].isString()
+                                       ? std::string(msg["kind"].getString())
+                                       : "synth";
                 std::string code;
                 if (plugin.store().readStarter(kind, code)) {
                     plugin.createPatch(name, code);
                 }
             }
         } else if (type == "savePatchToFile") {
-            std::string name, code;
-            if (jsonGetString(json, "name", name) && jsonGetString(json, "code", code)) {
+            if (msg.hasObjectMember("name") && msg["name"].isString() &&
+                msg.hasObjectMember("code") && msg["code"].isString()) {
+                std::string name = std::string(msg["name"].getString());
                 if (name.size() < 3 || name.substr(name.size() - 3) != ".js") name += ".js";
-                plugin.createPatch(name, code);
+                plugin.createPatch(name, std::string(msg["code"].getString()));
             }
         } else if (type == "deletePatch") {
-            std::string name;
-            if (jsonGetString(json, "name", name)) {
-                plugin.deletePatch(name);
+            if (msg.hasObjectMember("name") && msg["name"].isString()) {
+                plugin.deletePatch(std::string(msg["name"].getString()));
             }
         } else if (type == "openURL") {
-            std::string url;
-            if (jsonGetString(json, "url", url) && url.rfind("https://", 0) == 0) {
+            if (msg.hasObjectMember("url") && msg["url"].isString()) {
+                std::string url = std::string(msg["url"].getString());
+                if (url.rfind("https://", 0) == 0) {
 #ifdef _WIN32
-                ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #endif
+                }
             }
         }
     }
@@ -252,11 +199,11 @@ struct UPEditor::Impl {
         ss << "],\"examples\":[";
         for (size_t i = 0; i < examples.size(); ++i) {
             if (i > 0) ss << ',';
-            ss << "{\"file\":" << UPStore::jsonEscape(examples[i].file)
+            ss << "{\"name\":" << UPStore::jsonEscape(examples[i].file)
                << ",\"title\":" << UPStore::jsonEscape(examples[i].title) << "}";
         }
         ss << "],\"otherExamples\":[],\"examplesLinked\":false,\"component\":\"aumf\""
-           << ",\"starters\":[\"synth\",\"sound\",\"effect\"]"
+           << ",\"starters\":{\"synth\":true,\"sound\":true,\"effect\":true}"
            << ",\"linked\":" << (linked.empty() ? "null" : UPStore::jsonEscape(linked))
            << ",\"folder\":" << UPStore::jsonEscape(plugin.store().userRoot().u8string())
            << "}";
@@ -322,39 +269,45 @@ bool UPEditor::create(const char *, bool) {
         return res;
     };
 
+    // Install the bridge shim and native binding once WebView2/WKWebView/WebKitGTK is ready
+    opts.webviewIsReady = [this](choc::ui::WebView &wv) {
+        wv.addInitScript(
+            "window.webkit = window.webkit || {};"
+            "window.webkit.messageHandlers = window.webkit.messageHandlers || {};"
+            "window.webkit.messageHandlers.bridge = {"
+            "  postMessage: function(msg) {"
+            "    if (typeof window.__upNativePost === 'function') {"
+            "      window.__upNativePost(JSON.stringify(msg));"
+            "    }"
+            "  }"
+            "};"
+        );
+        wv.bind("__upNativePost", [this](const choc::value::ValueView &args) -> choc::value::Value {
+            if (args.isArray() && args.size() > 0 && args[0].isString()) {
+                impl_->handleMessage(std::string(args[0].getString()));
+            }
+            return {};
+        });
+        wv.navigate({});
+    };
+
     impl_->webView = std::make_unique<choc::ui::WebView>(opts);
     if (!impl_->webView || !impl_->webView->loadedOK()) {
         impl_->webView.reset();
         return false;
     }
-
-    // Shim upstream's WKWebView message handler onto choc's native binding
-    impl_->webView->addInitScript(
-        "window.webkit = window.webkit || {};"
-        "window.webkit.messageHandlers = window.webkit.messageHandlers || {};"
-        "window.webkit.messageHandlers.bridge = {"
-        "  postMessage: function(msg) {"
-        "    if (typeof window.__upNativePost === 'function') {"
-        "      window.__upNativePost(JSON.stringify(msg));"
-        "    }"
-        "  }"
-        "};"
-    );
-
-    impl_->webView->bind("__upNativePost", [this](const choc::value::ValueView &args) -> choc::value::Value {
-        if (args.isArray() && args.size() > 0 && args[0].isString()) {
-            impl_->handleMessage(std::string(args[0].getString()));
-        }
-        return {};
-    });
-
-    impl_->webView->navigate({});
     return true;
 }
 
 void UPEditor::destroy() {
     if (!impl_) return;
     impl_->pageReady = false;
+#ifdef __APPLE__
+    if (impl_->webView) {
+        NSView *child = (__bridge NSView *)impl_->webView->getViewHandle();
+        if (child) [child removeFromSuperview];
+    }
+#endif
     impl_->webView.reset();
 #ifdef _WIN32
     impl_->parentHwnd = nullptr;
