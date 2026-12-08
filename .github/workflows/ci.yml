@@ -1,0 +1,68 @@
+name: Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: UniversalPlugin-windows-x64
+            plugin_path: build/UniversalPlugin.clap
+            smoke_path: build/clap_smoke_test.exe
+          - os: macos-latest
+            artifact: UniversalPlugin-macos
+            plugin_path: build/UniversalPlugin.clap
+            smoke_path: build/clap_smoke_test
+          - os: ubuntu-latest
+            artifact: UniversalPlugin-linux-x64
+            plugin_path: build/UniversalPlugin.clap
+            smoke_path: build/clap_smoke_test
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libx11-dev pkg-config
+
+      - name: Configure CMake
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Run DSP test suite (uprender)
+        run: python3 tests/run_dsp_tests.py
+        if: runner.os != 'Windows'
+
+      - name: Run DSP test suite (uprender, Windows)
+        run: python tests/run_dsp_tests.py
+        if: runner.os == 'Windows'
+
+      - name: Run JS runtime tests
+        run: node --test "tests/js/*.test.js"
+
+      - name: Run CLAP plugin smoke test
+        run: ${{ matrix.smoke_path }} ${{ matrix.plugin_path }}
+
+      - name: Upload CLAP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            build/UniversalPlugin.clap
+            resources/

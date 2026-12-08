@@ -1,0 +1,58 @@
+# Universal Plug-In for REAPER
+
+Cross-platform CLAP port of [Ink & Switch's Universal Plug-In](https://github.com/inkandswitch/universal-plugin). Write JavaScript inside a REAPER track FX window, save, and hear audio and MIDI changes while the transport plays.
+
+## What changed from upstream
+
+Upstream targets macOS AUv3 with Objective-C, JavaScriptCore, and WKWebView. This port keeps the upstream JavaScript runtime (`resources/runtime.js`), default library (`resources/default-library/`), examples, CodeMirror 5 editor (`resources/index.html`), and test suites, and replaces the macOS-only native layers:
+
+| Layer | Upstream (macOS AUv3) | This port (Cross-platform REAPER) |
+|---|---|---|
+| Plugin format | Three AUv3 components (instrument, MIDI+audio, audio effect) | One CLAP 1.2 plugin (`UniversalPlugin.clap`) with stereo audio I/O and MIDI I/O |
+| JS DSP engine | Apple JavaScriptCore (`JSEngine.c`) | QuickJS-ng (`src/engine/JSEngine.cpp`) with the same `JSEngine.h` C API and interrupt watchdog |
+| Editor web view | Apple WKWebView (`UPAudioUnitViewController.m`) | `choc::ui::WebView` (`src/ui/UPEditor.cpp`) wrapping WebView2 on Windows, WKWebView on macOS, and WebKitGTK on Linux |
+| File storage and hashing | Foundation + CommonCrypto | C++17 `std::filesystem` + built-in SHA-256 (`src/files/UPStore.cpp`, `src/engine/UPFingerprint.cpp`) |
+
+REAPER supports CLAP natively on Windows, macOS, and Linux, and routes both MIDI and stereo audio through a single track FX slot.
+
+## Build from source
+
+Requirements: CMake 3.20 or later, a C++17 compiler (MSVC, Clang/llvm-mingw, or GCC), and Git. On Linux, install `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, and `libx11-dev`.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+```
+
+Build outputs in `build/`:
+
+- `UniversalPlugin.clap` (the REAPER CLAP plugin)
+- `uprender` / `uprender.exe` (headless DSP renderer for tests)
+- `clap_smoke_test` / `clap_smoke_test.exe` (host validation binary)
+
+## Install in REAPER
+
+Copy `build/UniversalPlugin.clap` and the `resources/` folder next to it into your REAPER CLAP plugin directory:
+
+- Windows: `%COMMONPROGRAMFILES%\CLAP\UniversalPlugin\` (or any folder added in REAPER Preferences, Plug-ins, CLAP)
+- macOS: `~/Library/Audio/Plug-Ins/CLAP/`
+- Linux: `~/.clap/`
+
+Restart REAPER or click **Re-scan** in Preferences, Plug-ins, CLAP. Insert **Universal Plug-In** on any track. User patches, libraries, and media live in `~/Music/Universal Plug-In/` (`%USERPROFILE%\Music\Universal Plug-In\` on Windows).
+
+## Run tests
+
+```bash
+# Headless DSP tests (all upstream tests/dsp/*.js, examples, and starters)
+python3 tests/run_dsp_tests.py
+
+# JavaScript runtime and library unit tests (including C vs Node fingerprint parity)
+node --test "tests/js/*.test.js"
+
+# Dynamic CLAP binary smoke test (audio, MIDI, params, state round-trip, GUI metadata)
+./build/clap_smoke_test ./build/UniversalPlugin.clap
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Original project by Alex Warth at Ink & Switch.

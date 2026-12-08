@@ -2,7 +2,7 @@
 
 ## CodeMirror 5.65.21
 
-Vendored as `Extension/Resources/codemirror.js`, `javascript.js`, `codemirror.css`, `sublime.js` (keymap), `closebrackets.js`, `matchbrackets.js`, `active-line.js`,
+Vendored as `resources/codemirror.js`, `javascript.js`, `codemirror.css`, `sublime.js` (keymap), `closebrackets.js`, `matchbrackets.js`, `active-line.js`,
 and the addons `search.js`, `searchcursor.js`, `dialog.js`,
 `dialog.css`, `comment.js`. https://codemirror.net/5/
 
@@ -29,3 +29,19 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## QuickJS-ng (v0.18.0)
+
+Fetched at build time via CMake FetchContent. https://github.com/quickjs-ng/quickjs
+MIT License.
+
+## CLAP (1.2.11)
+
+Fetched at build time via CMake FetchContent. https://github.com/free-audio/clap
+MIT License.
+
+## CHOC
+
+Fetched at build time via CMake FetchContent. https://github.com/Tracktion/choc
+ISC License.
+
