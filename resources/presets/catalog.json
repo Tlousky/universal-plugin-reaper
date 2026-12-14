@@ -118,5 +118,69 @@
     "type": "effect",
     "inspiredBy": "FDN Stereo Reverb DSP (MIT)",
     "description": "4-line feedback delay network stereo reverb with modulation, high-frequency damping, and lush ambient decay."
+  },
+  {
+    "file": "wustep-concert-piano.js",
+    "name": "Concert Grand Piano",
+    "category": "Orchestral & Acoustic",
+    "type": "synth",
+    "inspiredBy": "Stephen Wu — wustep/instruments (MIT)",
+    "description": "6-voice physical-modeling grand piano with detuned unison waveguide strings, nonlinear felt hammer strike, damper, and modal soundboard."
+  },
+  {
+    "file": "wustep-concert-harp.js",
+    "name": "Concert Pedal Harp",
+    "category": "Orchestral & Acoustic",
+    "type": "synth",
+    "inspiredBy": "Stephen Wu — wustep/instruments (MIT)",
+    "description": "6-voice stiff-string modal pedal harp with pluck-point harmonic weighting, finger release rolloff, soundboard warmth, and laissez-vibrer damping."
+  },
+  {
+    "file": "wustep-glockenspiel.js",
+    "name": "Orchestral Glockenspiel",
+    "category": "Orchestral & Acoustic",
+    "type": "synth",
+    "inspiredBy": "Stephen Wu — wustep/instruments (MIT)",
+    "description": "6-family steel bar modal glockenspiel using fitted University of Iowa MIS partial ratios, rubber-to-brass mallet control, and mallet contact knock."
+  },
+  {
+    "file": "wustep-timpani.js",
+    "name": "Orchestral Timpani",
+    "category": "Orchestral & Acoustic",
+    "type": "synth",
+    "inspiredBy": "Stephen Wu — wustep/instruments (MIT)",
+    "description": "Air-loaded Mylar membrane timpani with kettle-stiffened (0,1) thump, near-harmonic (1,1)–(5,1) modes, strike spot, and tension pitch glide."
+  },
+  {
+    "file": "wustep-bowed-violin.js",
+    "name": "Bowed Violin & Cello",
+    "category": "Orchestral & Acoustic",
+    "type": "synth",
+    "inspiredBy": "Stephen Wu — wustep/instruments (MIT)",
+    "description": "Digital waveguide bowed string driven by McIntyre-Schumacher-Woodhouse stick-slip friction with Violin/Cello signature body modes and vibrato."
+  },
+  {
+    "file": "wustep-concert-flute.js",
+    "name": "Concert Flute",
+    "category": "Orchestral & Acoustic",
+    "type": "synth",
+    "inspiredBy": "Stephen Wu — wustep/instruments (MIT)",
+    "description": "Air-jet waveguide bore flute with embouchure jet delay, saturating labium split, breath turbulence noise, and delayed breath vibrato."
+  },
+  {
+    "file": "wustep-clarinet.js",
+    "name": "Bb Clarinet",
+    "category": "Orchestral & Acoustic",
+    "type": "synth",
+    "inspiredBy": "Stephen Wu — wustep/instruments (MIT)",
+    "description": "Quarter-wave cylindrical bore clarinet driven by a quasi-static single-reed valve with Benade open-hole lattice lowpass reflection."
+  },
+  {
+    "file": "wustep-brass-horn.js",
+    "name": "Orchestral Brass (Trumpet / Horn)",
+    "category": "Orchestral & Acoustic",
+    "type": "synth",
+    "inspiredBy": "Stephen Wu — wustep/instruments (MIT)",
+    "description": "Lip-reed mass-spring resonator driving a waveguide bore with squared opening flow nonlinearity and Trumpet/French Horn bell radiation."
   }
 ]

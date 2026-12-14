@@ -18,7 +18,7 @@ REAPER supports CLAP natively on Windows, macOS, and Linux, and routes both MIDI
 ## Added features
 
 - **Multi-provider AI Help tab:** choose Anthropic, OpenAI, or Google Gemini in the Help tab settings, store a separate API key per provider in `~/Music/Universal Plug-In/ai-settings.json` (never saved into REAPER project files), and apply or revert generated patch code in one click.
-- **Extended Presets tab:** 15 MIT-licensed synths and effects organized into 5 categories (`Analog & Bass`, `FM & Digital`, `Physical Modeling & Keys`, `Drums & Percussion`, `Effects & Textures`) with search, category filters, and one-click loading.
+- **Extended Presets tab:** 23 MIT-licensed synths, physical-modeling acoustic instruments, and effects organized into 6 categories (`Analog & Bass`, `FM & Digital`, `Physical Modeling & Keys`, `Drums & Percussion`, `Effects & Textures`, and `Orchestral & Acoustic`) with search, category filters, and one-click loading.
 - **Worker-thread stack safety and logging:** refreshes QuickJS's stack top on every audio block for REAPER's worker thread pool and logs engine status/errors to `~/Music/Universal Plug-In/plugin.log`.
 
 ## Build from source
@@ -58,6 +58,12 @@ node --test "tests/js/*.test.js"
 # Dynamic CLAP binary smoke test (audio, MIDI, params, state round-trip, GUI metadata)
 ./build/clap_smoke_test ./build/UniversalPlugin.clap
 ```
+
+## Attribution
+
+- **Universal Plug-In** by Alex Warth at Ink & Switch (MIT): [inkandswitch/universal-plugin](https://github.com/inkandswitch/universal-plugin)
+- **Orchestral & Acoustic presets** (`resources/presets/wustep-*.js`) adapted from **Instruments** by Stephen Wu (MIT): [wustep/instruments](https://github.com/wustep/instruments)
+- Additional preset DSP inspirations: Robin Schmidt's **Open303** (MIT), Émilie Gillet's **Mutable Instruments Plaits** (MIT), and Perry R. Cook & Gary P. Scavone's **STK** (MIT). Every reproduced or adapted preset includes source attribution in its file header and in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## License
 
