@@ -59,10 +59,11 @@ jobs:
       - name: Run CLAP plugin smoke test
         run: ${{ matrix.smoke_path }} ${{ matrix.plugin_path }}
 
-      - name: Upload CLAP artifact
+      - name: Upload CLAP and VST3 artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
           path: |
             build/UniversalPlugin.clap
+            build/UniversalPlugin.vst3
             resources/
