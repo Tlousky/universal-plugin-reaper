@@ -11,7 +11,7 @@ const level = param("Level", { min: 0, max: 0.5, default: 0.18 });
 
 const MAX_VOICES = 6;
 const voices = Array.from({ length: MAX_VOICES }, () => ({
-  active: false, gate: false, note: 0, dt: 0, p: 0, env: 0, age: 0
+  active: false, gate: false, note: 0, dt: 0, p: 0, pSub: 0, env: 0, age: 0
 }));
 let serial = 0, rotL = 0, rotR = 0;
 
@@ -51,8 +51,9 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       else { v.env *= rel; if (v.env < 1e-4) { v.active = false; continue; } }
 
       v.p += v.dt; if (v.p >= 1) v.p -= 1;
+      v.pSub += v.dt * 0.5; if (v.pSub >= 1) v.pSub -= 1;
       const w = v.p * twoPi;
-      sum += (Math.sin(w * 0.5) * g16 + Math.sin(w) * g8 + Math.sin(w * 2) * g4 +
+      sum += (Math.sin(v.pSub * twoPi) * g16 + Math.sin(w) * g8 + Math.sin(w * 2) * g4 +
               Math.sin(w * 3) * g3 + Math.sin(w * 4) * g2) * v.env * lvl;
     }
 

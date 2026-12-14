@@ -1,15 +1,15 @@
-// Concert Grand Piano — waveguide strings + nonlinear felt hammer + soundboard
+// Concert Grand Piano — waveguide strings + bipolar strike-point hammer + soundboard
 // Adapted from wustep/instruments (packages/engine/src/core/piano-core.ts, voice.ts, soundboard.ts)
 // Original work Copyright (c) 2026 Stephen Wu — MIT License
 // Source: https://github.com/wustep/instruments
 
-const hardness = param("Hammer Felt", { min: 0.2, max: 1.0, default: 0.62 });
-const unisonDetune = param("Unison", { min: 0, max: 6, default: 1.4, unit: "ct" });
+const hardness = param("Hammer Felt", { min: 0.2, max: 1.0, default: 0.65 });
+const unisonDetune = param("Unison", { min: 0, max: 6, default: 1.5, unit: "ct" });
 const brightness = param("Lid Open", { min: 0.15, max: 1.0, default: 0.78 });
 const decayTime = param("Sustain", { min: 0.4, max: 4.5, default: 2.2, unit: "s", curve: "log" });
 const damperRate = param("Damper", { min: 0.03, max: 0.6, default: 0.14, unit: "s", curve: "log" });
 const bodyMix = param("Soundboard", { min: 0, max: 0.6, default: 0.28 });
-const level = param("Level", { min: 0, max: 0.8, default: 0.45 });
+const level = param("Level", { min: 0, max: 0.85, default: 0.52 });
 
 const MAX_VOICES = 6;
 const MAX_DELAY = 2048;
@@ -17,13 +17,12 @@ const voices = Array.from({ length: MAX_VOICES }, () => ({
   active: false, gate: false, note: 0, age: 0,
   bufA: new Float32Array(MAX_DELAY), bufB: new Float32Array(MAX_DELAY),
   idxA: 0, idxB: 0, lenA: 100, lenB: 100, fracA: 0, fracB: 0,
-  lpA: 0, lpB: 0, apA: 0, apB: 0,
-  hPos: 0, hVel: 0, hContact: false,
+  lpA: 0, lpB: 0, dcXa: 0, dcYa: 0, dcXb: 0, dcYb: 0,
   env: 0, panL: 0.5, panR: 0.5, energy: 0
 }));
 let serial = 0;
 
-// 3 modal soundboard resonances (Hz, Q)
+// 3 modal soundboard resonances (118 Hz, 265 Hz, 540 Hz)
 let sb1y1 = 0, sb1y2 = 0, sb2y1 = 0, sb2y2 = 0, sb3y1 = 0, sb3y2 = 0;
 
 function allocVoice(note, vel, detCt, hard) {
@@ -36,13 +35,57 @@ function allocVoice(note, vel, detCt, hard) {
   v.lenA = Math.floor(dA); v.fracA = dA - v.lenA;
   v.lenB = Math.floor(dB); v.fracB = dB - v.lenB;
   v.idxA = 0; v.idxB = 0;
-  v.lpA = 0; v.lpB = 0; v.apA = 0; v.apB = 0;
-  v.bufA.fill(0, 0, v.lenA + 3);
-  v.bufB.fill(0, 0, v.lenB + 3);
-  // Stulov nonlinear felt hammer initial state
-  v.hPos = 0.0001;
-  v.hVel = (0.25 + 2.4 * Math.pow(vel, 1.35)) * (0.65 + 0.6 * hard);
-  v.hContact = true;
+  v.lpA = 0; v.lpB = 0;
+  v.dcXa = 0; v.dcYa = 0; v.dcXb = 0; v.dcYb = 0;
+
+  // Populate string waveguide with a zero-mean hammer-struck standing wave:
+  // Felt hammer low-pass + strike-point comb at beta = 1/7 (suppresses 7th partial)
+  // plus subtle wood/felt impact transient, then DC-removed.
+  const amp = (0.28 + 0.72 * Math.pow(vel, 1.25));
+  const bright = 0.25 + 0.75 * hard * (0.4 + 0.6 * vel);
+  const maxHarm = Math.min(18, Math.floor((sampleRate * 0.42) / f0));
+  const beta = 0.142; // 1/7 of speaking length
+
+  const nA = v.lenA;
+  const nB = v.lenB;
+  let meanA = 0, meanB = 0;
+  for (let i = 0; i < nA; i++) {
+    const ph = i / nA;
+    let s = 0;
+    for (let h = 1; h <= maxHarm; h++) {
+      // Plucked/struck harmonic rolloff * sin(h * pi * beta) * felt hammer lowpass
+      const w = (Math.sin(h * Math.PI * beta) / Math.pow(h, 1.15 - 0.35 * bright));
+      s += w * Math.sin(2 * Math.PI * h * ph);
+    }
+    // Small felt-impact noise burst localized near strike point
+    const imp = (i < 12) ? ((Math.random() * 2 - 1) * 0.18 * bright) : 0;
+    const val = (s * 0.55 + imp) * amp;
+    v.bufA[(MAX_DELAY - nA + i) & (MAX_DELAY - 1)] = val;
+    meanA += val;
+  }
+  meanA /= nA;
+  for (let i = 0; i < nA; i++) {
+    const idx = (MAX_DELAY - nA + i) & (MAX_DELAY - 1);
+    v.bufA[idx] -= meanA;
+  }
+
+  for (let i = 0; i < nB; i++) {
+    const ph = i / nB;
+    let s = 0;
+    for (let h = 1; h <= maxHarm; h++) {
+      const w = (Math.sin(h * Math.PI * (beta + 0.008)) / Math.pow(h, 1.18 - 0.35 * bright));
+      s += w * Math.sin(2 * Math.PI * h * ph + 0.35);
+    }
+    const val = s * 0.52 * amp;
+    v.bufB[(MAX_DELAY - nB + i) & (MAX_DELAY - 1)] = val;
+    meanB += val;
+  }
+  meanB /= nB;
+  for (let i = 0; i < nB; i++) {
+    const idx = (MAX_DELAY - nB + i) & (MAX_DELAY - 1);
+    v.bufB[idx] -= meanB;
+  }
+
   v.env = 1.0;
   v.energy = 1.0;
   const pan = clamp((note - 36) / 60, 0.15, 0.85);
@@ -56,19 +99,15 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
   const hard = hardness.value;
   const det = unisonDetune.value;
   const bright = brightness.value;
-  const lpCoef = clamp(0.18 + 0.72 * bright, 0.15, 0.92);
+  const lpCoef = clamp(0.22 + 0.72 * bright, 0.18, 0.94);
   const baseDecay = Math.exp(-invSr / Math.max(0.2, decayTime.value));
   const dampDecay = Math.exp(-invSr / Math.max(0.015, damperRate.value));
   const sbAmt = bodyMix.value;
-  const lvl = level.value * 0.42;
+  const lvl = level.value;
 
-  // Soundboard modal resonators at 118 Hz, 265 Hz, 540 Hz
   const r1 = Math.exp(-Math.PI * 18 * invSr), c1 = 2 * r1 * Math.cos(2 * Math.PI * 118 * invSr), r1sq = r1 * r1;
   const r2 = Math.exp(-Math.PI * 28 * invSr), c2 = 2 * r2 * Math.cos(2 * Math.PI * 265 * invSr), r2sq = r2 * r2;
   const r3 = Math.exp(-Math.PI * 45 * invSr), c3 = 2 * r3 * Math.cos(2 * Math.PI * 540 * invSr), r3sq = r3 * r3;
-
-  const hStiff = 180000 * (0.3 + 2.2 * hard * hard);
-  const hMassInv = 1 / (0.0085 - 0.0025 * hard);
 
   let mi = 0;
   for (let i = 0; i < frames; i++) {
@@ -90,40 +129,25 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       const v = voices[k];
       if (!v.active) continue;
 
-      const lA = v.lenA, lB = v.lenB;
-      const rA0 = (v.idxA - lA + MAX_DELAY) & (MAX_DELAY - 1);
+      const rA0 = (v.idxA - v.lenA + MAX_DELAY) & (MAX_DELAY - 1);
       const rA1 = (rA0 - 1 + MAX_DELAY) & (MAX_DELAY - 1);
       const sA = v.bufA[rA0] + v.fracA * (v.bufA[rA1] - v.bufA[rA0]);
 
-      const rB0 = (v.idxB - lB + MAX_DELAY) & (MAX_DELAY - 1);
+      const rB0 = (v.idxB - v.lenB + MAX_DELAY) & (MAX_DELAY - 1);
       const rB1 = (rB0 - 1 + MAX_DELAY) & (MAX_DELAY - 1);
       const sB = v.bufB[rB0] + v.fracB * (v.bufB[rB1] - v.bufB[rB0]);
 
-      // Nonlinear felt hammer contact force F = K * delta^2.2
-      let fHammer = 0;
-      if (v.hContact) {
-        const sAvg = 0.5 * (sA + sB);
-        const comp = v.hPos - sAvg * 0.002;
-        if (comp > 0) {
-          fHammer = hStiff * comp * comp * Math.sqrt(comp);
-          if (fHammer > 120) fHammer = 120;
-          v.hVel -= fHammer * hMassInv * invSr;
-          v.hPos += v.hVel * invSr;
-        } else {
-          v.hContact = false;
-        }
-      }
-
-      // Pitch-dependent loop damping (higher strings decay faster)
-      const noteFactor = 1 - clamp((v.note - 21) / 88, 0, 1) * 0.0022;
-      const loss = (v.gate ? 0.9985 : 0.965) * noteFactor;
+      const noteFactor = 1 - clamp((v.note - 21) / 88, 0, 1) * 0.002;
+      const loss = (v.gate ? 0.9992 : 0.965) * noteFactor;
 
       v.lpA += lpCoef * (sA - v.lpA);
       v.lpB += lpCoef * (sB - v.lpB);
 
-      const exc = fHammer * 0.018;
-      const wA = v.lpA * loss + exc;
-      const wB = v.lpB * loss + exc * 0.96;
+      const dA = v.lpA - v.dcXa + 0.997 * v.dcYa; v.dcXa = v.lpA; v.dcYa = dA;
+      const dB = v.lpB - v.dcXb + 0.997 * v.dcYb; v.dcXb = v.lpB; v.dcYb = dB;
+
+      const wA = dA * loss;
+      const wB = dB * loss;
 
       v.bufA[v.idxA] = wA;
       v.bufB[v.idxB] = wB;
@@ -132,8 +156,8 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
 
       v.env *= v.gate ? baseDecay : dampDecay;
       const out = (wA + wB) * 0.5 * v.env;
-      v.energy = v.energy * 0.998 + Math.abs(out) * 0.002;
-      if (!v.hContact && (v.env < 1e-4 || v.energy < 1e-5)) {
+      v.energy = v.energy * 0.9985 + Math.abs(out) * 0.0015;
+      if (v.env < 1e-4 || v.energy < 1e-5) {
         v.active = false;
         continue;
       }
@@ -143,7 +167,6 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       bridgeSum += out;
     }
 
-    // Modal soundboard coupling (scaled for unit-peak resonant gain)
     const b1 = c1 * sb1y1 - r1sq * sb1y2 + bridgeSum * 0.0005;
     sb1y2 = sb1y1; sb1y1 = b1;
     const b2 = c2 * sb2y1 - r2sq * sb2y2 + bridgeSum * 0.0006;
@@ -152,7 +175,7 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
     sb3y2 = sb3y1; sb3y1 = b3;
     const board = (b1 + b2 + b3) * sbAmt;
 
-    outL[i] = Math.tanh((mixL * 1.15 + board * 0.95) * lvl);
-    outR[i] = Math.tanh((mixR * 1.15 + board * 1.05) * lvl);
+    outL[i] = Math.tanh((mixL * 0.55 + board * 0.95) * lvl);
+    outR[i] = Math.tanh((mixR * 0.55 + board * 1.05) * lvl);
   }
 }

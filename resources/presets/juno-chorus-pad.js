@@ -59,7 +59,7 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       v.p += v.dt; if (v.p >= 1) v.p -= 1;
       v.subP += v.dt * 0.5; if (v.subP >= 1) v.subP -= 1;
       const saw = v.p * 2 - 1;
-      const pls = v.p < pw ? 1 : -1;
+      const pls = (v.p < pw ? 1 : -1) - (2 * pw - 1);
       const sub = v.subP < 0.5 ? 1 : -1;
       const osc = saw * 0.45 + pls * 0.45 + sub * subG;
 

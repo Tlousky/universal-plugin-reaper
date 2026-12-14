@@ -4,9 +4,11 @@
 from __future__ import annotations
 import glob
 import json
+import math
 import os
 import re
 import shlex
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -91,17 +93,34 @@ def main() -> int:
 
     catalog_path = ROOT / "resources" / "presets" / "catalog.json"
     if catalog_path.exists():
+        def read_f32_wav_ch0(wav_path: Path) -> list[float]:
+            data = wav_path.read_bytes()
+            idx = 12
+            nch = 2
+            while idx < len(data):
+                cid = data[idx:idx + 4]
+                sz = struct.unpack_from("<I", data, idx + 4)[0]
+                if cid == b"fmt ":
+                    nch = struct.unpack_from("<H", data, idx + 10)[0]
+                elif cid == b"data":
+                    vals = struct.unpack_from(f"<{sz // 4}f", data, idx + 8)
+                    return list(vals[0::nch])
+                idx += 8 + sz + (sz & 1)
+            return []
+
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         chord_midi = (
             "--midi 0:90306e --midi 0:90346e --midi 0:90376e "
             "--midi 0:903c6e --midi 0:90406e --midi 0:90436e"
         )
+        tmp_wav_rel = "tests/out/preset_check.wav"
+        tmp_wav = ROOT / tmp_wav_rel
         for entry in catalog:
             patch = ROOT / "resources" / "presets" / entry["file"]
             if entry.get("type") == "effect":
-                args_str = "--input sine:220:0.3 --sr 48000 --frames 256 --blocks 80 --expect-rms 0:0.05:0.95"
+                args_str = f"--input sine:220:0.3 --sr 48000 --frames 256 --blocks 80 --expect-rms 0:0.05:0.95 --wav {tmp_wav_rel}"
             else:
-                args_str = f"{chord_midi} --sr 48000 --frames 256 --blocks 160 --expect-rms 0:0.005:0.95"
+                args_str = f"{chord_midi} --sr 48000 --frames 256 --blocks 160 --expect-rms 0:0.005:0.95 --wav {tmp_wav_rel}"
             ok, detail = run_case(uprender, patch, args_str, 0)
             if ok:
                 m_ch = re.search(r"ch0\s+rms=(\S+)\s+peak=(\S+)", detail)
@@ -114,13 +133,21 @@ def main() -> int:
                         rms_v, peak_v = float(rms_s), float(peak_s)
                     except ValueError:
                         rms_v, peak_v = float("nan"), float("nan")
-                    import math
                     if not (math.isfinite(rms_v) and math.isfinite(peak_v)):
                         ok = False
                         detail = f"non-finite audio output rms={rms_s} peak={peak_s}"
                     elif peak_v > 0.999:
                         ok = False
                         detail = f"clipping peak={peak_v:.6f} > 0.999"
+                    elif tmp_wav.exists():
+                        ch0 = read_f32_wav_ch0(tmp_wav)
+                        if ch0:
+                            mean = sum(ch0) / len(ch0)
+                            ac_rms = math.sqrt(sum((x - mean) ** 2 for x in ch0) / len(ch0))
+                            zc = sum(1 for i in range(1, len(ch0)) if (ch0[i - 1] < mean) != (ch0[i] < mean))
+                            if ac_rms < 0.005 or abs(mean) / (ac_rms + 1e-9) > 0.45 or zc < 60:
+                                ok = False
+                                detail = f"DC-locked or silent AC output: mean={mean:+.4f} ac_rms={ac_rms:.4f} zc={zc}"
             rel = patch.relative_to(ROOT).as_posix()
             if ok:
                 passed += 1
