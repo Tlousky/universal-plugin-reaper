@@ -40,6 +40,11 @@ MIT License.
 Fetched at build time via CMake FetchContent. https://github.com/free-audio/clap
 MIT License.
 
+## clap-wrapper (v0.18.0)
+
+Fetched at build time via CMake FetchContent to wrap the CLAP target as `UniversalPlugin.vst3`. https://github.com/free-audio/clap-wrapper
+MIT License.
+
 ## CHOC
 
 Fetched at build time via CMake FetchContent. https://github.com/Tracktion/choc

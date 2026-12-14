@@ -8,8 +8,8 @@ Upstream targets macOS AUv3 with Objective-C, JavaScriptCore, and WKWebView. Thi
 
 | Layer | Upstream (macOS AUv3) | This port (Cross-platform REAPER) |
 |---|---|---|
-| Plugin format | Three AUv3 components (instrument, MIDI+audio, audio effect) | One CLAP 1.2 plugin (`UniversalPlugin.clap`) with stereo audio I/O and MIDI I/O |
-| JS DSP engine | Apple JavaScriptCore (`JSEngine.c`) | QuickJS-ng (`src/engine/JSEngine.cpp`) with the same `JSEngine.h` C API and interrupt watchdog |
+| Plugin format | Three AUv3 components (instrument, MIDI+audio, audio effect) | One CLAP 1.2 plugin (`UniversalPlugin.clap`) plus a VST3 bundle (`UniversalPlugin.vst3` via `clap-wrapper`) with stereo audio I/O and MIDI I/O |
+| JS & native DSP engine | Apple JavaScriptCore (`JSEngine.c`) | QuickJS-ng (`src/engine/JSEngine.cpp`) with interrupt watchdog plus a native C++17 acoustic physical-modeling engine and 16-line Hadamard FDN Room (`src/engine/UPNativeDSP.cpp`) |
 | Editor web view | Apple WKWebView (`UPAudioUnitViewController.m`) | `choc::ui::WebView` (`src/ui/UPEditor.cpp`) wrapping WebView2 on Windows, WKWebView on macOS, and WebKitGTK on Linux |
 | File storage and hashing | Foundation + CommonCrypto | C++17 `std::filesystem` + built-in SHA-256 (`src/files/UPStore.cpp`, `src/engine/UPFingerprint.cpp`) |
 
@@ -33,16 +33,23 @@ cmake --build build --config Release --parallel
 Build outputs in `build/`:
 
 - `UniversalPlugin.clap` (the REAPER CLAP plugin)
+- `UniversalPlugin.vst3/` (VST3 bundle for REAPER, Ableton, Cubase, FL Studio, etc., built via `free-audio/clap-wrapper`)
 - `uprender` / `uprender.exe` (headless DSP renderer for tests)
 - `clap_smoke_test` / `clap_smoke_test.exe` (host validation binary)
 
-## Install in REAPER
+## Install in REAPER (or any VST3 DAW)
 
-Copy `build/UniversalPlugin.clap` and the `resources/` folder next to it into your REAPER CLAP plugin directory:
+**CLAP:** Copy `build/UniversalPlugin.clap` and the `resources/` folder next to it into your CLAP plugin directory:
 
 - Windows: `%COMMONPROGRAMFILES%\CLAP\UniversalPlugin\` (or any folder added in REAPER Preferences, Plug-ins, CLAP)
 - macOS: `~/Library/Audio/Plug-Ins/CLAP/`
 - Linux: `~/.clap/`
+
+**VST3:** Copy the entire `build/UniversalPlugin.vst3` folder (which already includes `Contents/Resources/`) into your VST3 directory:
+
+- Windows: `%COMMONPROGRAMFILES%\VST3\UniversalPlugin.vst3`
+- macOS: `~/Library/Audio/Plug-Ins/VST3/UniversalPlugin.vst3`
+- Linux: `~/.vst3/UniversalPlugin.vst3`
 
 Restart REAPER or click **Re-scan** in Preferences, Plug-ins, CLAP. Insert **Universal Plug-In** on any track. User patches, libraries, and media live in `~/Music/Universal Plug-In/` (`%USERPROFILE%\Music\Universal Plug-In\` on Windows).
 

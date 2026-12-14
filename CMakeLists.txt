@@ -38,10 +38,11 @@ FetchContent_Declare(
 )
 FetchContent_Populate(choc)
 
-# Core DSP engine library (QuickJS-ng + cross-platform library fingerprinting)
+# Core DSP engine library (QuickJS-ng + native C++17 acoustic DSP + SHA-256 fingerprinting)
 add_library(up_engine STATIC
     src/engine/JSEngine.cpp
     src/engine/UPFingerprint.cpp
+    src/engine/UPNativeDSP.cpp
 )
 target_include_directories(up_engine PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/engine
@@ -163,3 +164,82 @@ set_target_properties(clap_smoke_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}
     RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}
 )
+
+# Optional VST3 wrapper built directly from the CLAP plugin via free-audio/clap-wrapper (MIT)
+option(UP_BUILD_VST3 "Build UniversalPlugin.vst3 via clap-wrapper" ON)
+if(UP_BUILD_VST3)
+    set(CLAP_SDK_ROOT "${clap_SOURCE_DIR}" CACHE PATH "" FORCE)
+    set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES ON CACHE BOOL "" FORCE)
+    set(CLAP_WRAPPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        clap-wrapper
+        GIT_REPOSITORY https://github.com/free-audio/clap-wrapper.git
+        GIT_TAG        v0.18.0
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_GetProperties(clap-wrapper)
+    if(NOT clap-wrapper_POPULATED)
+        FetchContent_Populate(clap-wrapper)
+        file(READ "${clap-wrapper_SOURCE_DIR}/CMakeLists.txt" _cw_cmake)
+        string(REPLACE "cmake_policy(SET CMP0149 NEW)" "if(POLICY CMP0149)\n  cmake_policy(SET CMP0149 NEW)\nendif()" _cw_cmake "${_cw_cmake}")
+        file(WRITE "${clap-wrapper_SOURCE_DIR}/CMakeLists.txt" "${_cw_cmake}")
+        add_subdirectory("${clap-wrapper_SOURCE_DIR}" "${clap-wrapper_BINARY_DIR}")
+    endif()
+
+    add_library(UniversalPlugin_vst3 MODULE
+        src/files/UPStore.cpp
+        src/plugin/UPPlugin.cpp
+        src/ui/UPEditor.cpp
+    )
+    target_include_directories(UniversalPlugin_vst3 PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${choc_SOURCE_DIR}
+    )
+    target_link_libraries(UniversalPlugin_vst3 PRIVATE up_engine clap)
+    if(WIN32)
+        target_link_libraries(UniversalPlugin_vst3 PRIVATE ole32 shell32 user32 gdi32 shlwapi version advapi32)
+        if(MINGW)
+            target_link_options(UniversalPlugin_vst3 PRIVATE -static)
+        endif()
+        if(MSVC)
+            target_compile_definitions(UniversalPlugin_vst3 PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+        endif()
+    elseif(APPLE)
+        target_link_libraries(UniversalPlugin_vst3 PRIVATE "-framework Cocoa" "-framework WebKit")
+    else()
+        target_include_directories(UniversalPlugin_vst3 PRIVATE ${GTK3_INCLUDE_DIRS} ${WEBKIT_INCLUDE_DIRS})
+        target_link_libraries(UniversalPlugin_vst3 PRIVATE ${GTK3_LIBRARIES} ${WEBKIT_LIBRARIES} dl)
+    endif()
+
+    target_add_vst3_wrapper(
+        TARGET UniversalPlugin_vst3
+        OUTPUT_NAME "UniversalPlugin"
+        BUNDLE_IDENTIFIER "com.inkandswitch.universal-plugin.reaper"
+        BUNDLE_VERSION "${PROJECT_VERSION}"
+        WINDOWS_FOLDER_VST3 TRUE
+        ASSET_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    )
+    set_target_properties(UniversalPlugin_vst3 PROPERTIES PREFIX "")
+    if(MINGW AND TARGET base-sdk-vst3)
+        target_compile_options(base-sdk-vst3 PRIVATE -include exception)
+    endif()
+    if(WIN32)
+        add_custom_command(TARGET UniversalPlugin_vst3 POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/resources
+                ${CMAKE_BINARY_DIR}/UniversalPlugin.vst3/Contents/Resources
+        )
+    elseif(APPLE)
+        add_custom_command(TARGET UniversalPlugin_vst3 POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/resources
+                ${CMAKE_BINARY_DIR}/UniversalPlugin.vst3/Contents/Resources
+        )
+    else()
+        add_custom_command(TARGET UniversalPlugin_vst3 POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/resources
+                ${CMAKE_BINARY_DIR}/UniversalPlugin.vst3/Contents/Resources
+        )
+    endif()
+endif()

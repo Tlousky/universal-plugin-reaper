@@ -8,6 +8,7 @@
 //
 
 #include "JSEngine.h"
+#include "UPNativeDSP.h"
 
 #include "quickjs.h"
 
@@ -164,6 +165,7 @@ struct JSEngine {
     bool  declsDirty = false;
     bool  declsValuesChanged = false;
     JSEParamDecl publishedDecls[JSE_MAX_PARAMS] = {};
+    up::NativeDSP nativeDsp;
 };
 
 // ── Watchdog ──────────────────────────────────────────────────────────
@@ -764,6 +766,25 @@ static bool jse_create_context(JSEngine *e) {
     JS_SetPropertyStr(ctx, global, "__declareParam", JS_NewCFunction(ctx, jse_declare_param_callback, "__declareParam", 9));
     JS_SetPropertyStr(ctx, global, "__mediaRequest", JS_NewCFunction(ctx, jse_media_request_callback, "__mediaRequest", 1));
     JS_SetPropertyStr(ctx, global, "__mediaWrite",   JS_NewCFunction(ctx, jse_media_write_callback, "__mediaWrite", 3));
+    JS_SetPropertyStr(ctx, global, "__nativeAcoustic", JS_NewCFunction(ctx, [](JSContext *c, JSValueConst, int argc, JSValueConst *argv) -> JSValue {
+        auto *eng = static_cast<JSEngine *>(JS_GetContextOpaque(c));
+        if (!eng || argc < 3 || eng->outChans < 2 || !eng->outBuf[0] || !eng->outBuf[1]) return JS_UNDEFINED;
+        int32_t instId = 0, frames = 0, midiCount = 0;
+        JS_ToInt32(c, &instId, argv[0]);
+        JS_ToInt32(c, &frames, argv[1]);
+        JS_ToInt32(c, &midiCount, argv[2]);
+        if (frames <= 0) return JS_UNDEFINED;
+        uint32_t nf = static_cast<uint32_t>(frames);
+        if (nf > eng->maxFrames) nf = eng->maxFrames;
+        uint32_t nm = midiCount > 0 ? static_cast<uint32_t>(midiCount) : 0u;
+        if (nm > eng->midiCount) nm = eng->midiCount;
+        double params[16] = {};
+        int np = argc - 3;
+        if (np > 16) np = 16;
+        for (int i = 0; i < np; ++i) JS_ToFloat64(c, &params[i], argv[3 + i]);
+        eng->nativeDsp.process(instId, eng->outBuf[0], eng->outBuf[1], nf, eng->midiBuf, nm, params, np, eng->sampleRate);
+        return JS_UNDEFINED;
+    }, "__nativeAcoustic", 12));
 
     e->jsInputs = JS_NewArray(ctx);
     for (uint32_t ch = 0; ch < e->inChans; ++ch) {
@@ -1143,6 +1164,7 @@ extern "C" void JSEngineAllocate(JSEngine *e, double sampleRate, uint32_t maxFra
 
 extern "C" void JSEngineDeallocate(JSEngine *e) {
     jse_teardown_context(e);
+    e->nativeDsp.reset();
     for (uint32_t ch = 0; ch < JSE_MAX_CHANNELS; ++ch) {
         std::free(e->inBuf[ch]);  e->inBuf[ch] = nullptr;
         std::free(e->outBuf[ch]); e->outBuf[ch] = nullptr;
