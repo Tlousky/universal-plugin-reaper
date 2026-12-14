@@ -7,7 +7,13 @@ const mallet = param("Mallet", { min: 0, max: 1, default: 0.55 });
 const damp = param("Damp on Off", { min: 0, max: 1, default: 0.08 });
 const shimmer = param("Overtone Mix", { min: 0.2, max: 1.5, default: 1.0 });
 const ring = param("Ring Time", { min: 0.4, max: 2.0, default: 1.0 });
-const level = param("Level", { min: 0, max: 0.8, default: 0.42 });
+const roomMix = param("Room", { min: 0, max: 0.75, default: 0.36 });
+const level = param("Level", { min: 0, max: 0.8, default: 0.44 });
+
+const R_LENS = [1129, 1447, 1759, 2099];
+const rBufs = R_LENS.map(n => new Float32Array(n));
+const rIdx = new Int32Array(4);
+const rLp = new Float64Array(4);
 
 // Fitted GLOCK_VOICE constants from wustep/instruments (University of Iowa MIS Bells)
 const RATIO = [1, 3.1111, 3.8311, 6.2469, 8.0338, 14.0426];
@@ -84,6 +90,7 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
   const outL = outputs[0], outR = outputs[1];
   const sr = sampleRate, invSr = 1 / sr;
   const mal = mallet.value, dmp = damp.value, shim = shimmer.value, rng = ring.value;
+  const rMix = roomMix.value;
   const lvl = level.value;
   const dampMul = Math.exp(-invSr * (dmp * 28));
 
@@ -131,7 +138,18 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       mixR += out * v.panR;
     }
 
-    outL[i] = Math.tanh(mixL * lvl);
-    outR[i] = Math.tanh(mixR * lvl);
+    const rIn = (mixL + mixR) * 0.35;
+    const d0 = rBufs[0][rIdx[0]], d1 = rBufs[1][rIdx[1]], d2 = rBufs[2][rIdx[2]], d3 = rBufs[3][rIdx[3]];
+    const h0 = 0.5 * (d0 + d1 + d2 + d3);
+    const h1 = 0.5 * (d0 - d1 + d2 - d3);
+    const h2 = 0.5 * (d0 + d1 - d2 - d3);
+    const h3 = 0.5 * (d0 - d1 - d2 + d3);
+    rLp[0] += 0.45 * (h0 - rLp[0]); rBufs[0][rIdx[0]] = rIn + rLp[0] * 0.78; rIdx[0] = (rIdx[0] + 1) % R_LENS[0];
+    rLp[1] += 0.45 * (h1 - rLp[1]); rBufs[1][rIdx[1]] = rIn + rLp[1] * 0.78; rIdx[1] = (rIdx[1] + 1) % R_LENS[1];
+    rLp[2] += 0.45 * (h2 - rLp[2]); rBufs[2][rIdx[2]] = rIn + rLp[2] * 0.78; rIdx[2] = (rIdx[2] + 1) % R_LENS[2];
+    rLp[3] += 0.45 * (h3 - rLp[3]); rBufs[3][rIdx[3]] = rIn + rLp[3] * 0.78; rIdx[3] = (rIdx[3] + 1) % R_LENS[3];
+
+    outL[i] = Math.tanh((mixL * (1 - 0.25 * rMix) + (d0 + d2) * 0.52 * rMix) * lvl);
+    outR[i] = Math.tanh((mixR * (1 - 0.25 * rMix) + (d1 + d3) * 0.52 * rMix) * lvl);
   }
 }

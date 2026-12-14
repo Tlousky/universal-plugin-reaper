@@ -1,24 +1,28 @@
-// Orchestral Brass (Trumpet & French Horn) — 4-voice polyphonic lip-reed + waveguide bore
-// Adapted from wustep/instruments (packages/engine/src/core/brass.ts, lipcone.ts)
+// Orchestral Brass (Trumpet & French Horn) — 4-voice polyphonic lip-brass + bell formant + hall room
+// Adapted from wustep/instruments (packages/engine/src/core/brass.ts, lipcone.ts, post.ts)
 // Original work Copyright (c) 2026 Stephen Wu — MIT License
 // Source: https://github.com/wustep/instruments
 
 const brassType = param("Instrument", { min: 0, max: 1, default: 0, step: 1, choices: ["Trumpet", "French Horn"] });
-const breath = param("Breath", { min: 0.4, max: 1.4, default: 0.95 });
-const lipTune = param("Lip Tension", { min: -0.5, max: 0.5, default: 0.0, unit: "st" });
-const bellBright = param("Bell Bright", { min: 600, max: 5500, default: 2200, unit: "Hz", curve: "log" });
-const vibDepth = param("Vibrato", { min: 0, max: 20, default: 5, unit: "ct" });
-const level = param("Level", { min: 0, max: 0.8, default: 0.42 });
+const breath = param("Breath", { min: 0.3, max: 1.3, default: 0.9 });
+const bellBright = param("Bell Bright", { min: 700, max: 5200, default: 2100, unit: "Hz", curve: "log" });
+const vibDepth = param("Vibrato", { min: 0, max: 20, default: 6, unit: "ct" });
+const roomMix = param("Room", { min: 0, max: 0.75, default: 0.38 });
+const level = param("Level", { min: 0, max: 0.85, default: 0.48 });
 
 const MAX_VOICES = 4;
-const MAX_DELAY = 1024;
 const voices = Array.from({ length: MAX_VOICES }, () => ({
   active: false, gate: false, note: 0, age: 0, vel: 0, freq: 349.23,
-  boreBuf: new Float32Array(MAX_DELAY), boreIdx: 0,
-  lipY1: 0, lipY2: 0, bellLp: 0, dcX: 0, dcY: 0,
-  breathEnv: 0, vibPh: 0, noteAge: 0, panL: 0.5, panR: 0.5
+  ph: 0, env: 0, brEnv: 0, vibPh: 0, noteAge: 0,
+  lp1: 0, lp2: 0, bp1: 0, bp2: 0, panL: 0.5, panR: 0.5
 }));
 let serial = 0;
+
+// 4-line Hadamard FDN concert-hall Room (adapted from post.ts)
+const R_LENS = [1187, 1483, 1811, 2131];
+const rBufs = R_LENS.map(n => new Float32Array(n));
+const rIdx = new Int32Array(4);
+const rLp = new Float64Array(4);
 
 function allocVoice(note, vel) {
   let v = voices.find(x => x.active && x.note === note) ||
@@ -28,8 +32,9 @@ function allocVoice(note, vel) {
   v.vel = vel;
   v.freq = 440 * Math.pow(2, (note - 69) / 12);
   v.noteAge = 0;
-  v.vibPh = (serial * 0.19) % 1;
-  const pan = clamp((note - 45) / 40, 0.2, 0.8);
+  v.brEnv = 0;
+  v.vibPh = (serial * 0.21) % 1;
+  const pan = clamp((note - 45) / 40, 0.22, 0.78);
   v.panL = Math.cos(pan * Math.PI * 0.5);
   v.panR = Math.sin(pan * Math.PI * 0.5);
 }
@@ -39,16 +44,19 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
   const sr = sampleRate, invSr = 1 / sr;
   const isHorn = brassType.value >= 0.5;
   const brScale = breath.value;
-  const lipOffset = lipTune.value;
-  const bellFc = isHorn ? Math.min(bellBright.value, 1800) : bellBright.value;
-  const bellCoef = clamp(1 - Math.exp(-2 * Math.PI * bellFc * invSr), 0.04, 0.88);
+  const baseFc = isHorn ? Math.min(bellBright.value, 1450) : bellBright.value;
   const vibCt = vibDepth.value;
-  const atkC = 1 - Math.exp(-invSr / (isHorn ? 0.036 : 0.022));
-  const relC = Math.exp(-invSr / 0.055);
+  const rMix = roomMix.value;
   const lvl = level.value;
   const twoPi = 2 * Math.PI;
-  const rLip = 0.985;
-  const a2 = rLip * rLip;
+
+  const atkC = 1 - Math.exp(-invSr / (isHorn ? 0.048 : 0.026));
+  const brAtkC = 1 - Math.exp(-invSr / (isHorn ? 0.095 : 0.055));
+  const relC = Math.exp(-invSr / 0.075);
+
+  // Bell formant peaking filter (Trumpet ~1350 Hz, French Horn ~520 Hz)
+  const fForm = isHorn ? 520 : 1350;
+  const fFormC = Math.min(0.8, 2 * Math.sin(Math.PI * fForm * invSr));
 
   let mi = 0;
   for (let i = 0; i < frames; i++) {
@@ -69,50 +77,62 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
     for (let k = 0; k < MAX_VOICES; k++) {
       const v = voices[k];
       if (!v.active) continue;
-      if (v.gate) { v.breathEnv += (1 - v.breathEnv) * atkC; v.noteAge += invSr; }
-      else {
-        v.breathEnv *= relC;
-        if (v.breathEnv < 1e-4) { v.active = false; continue; }
+      if (v.gate) {
+        v.env += (1 - v.env) * atkC;
+        v.brEnv += (1 - v.brEnv) * brAtkC;
+        v.noteAge += invSr;
+      } else {
+        v.env *= relC;
+        v.brEnv *= relC;
+        if (v.env < 1e-4) { v.active = false; continue; }
       }
 
-      v.vibPh += 5.2 * invSr; if (v.vibPh >= 1) v.vibPh -= 1;
-      const vibOn = clamp((v.noteAge - 0.28) / 0.4, 0, 1);
-      const fPlay = v.freq * Math.pow(2, (Math.sin(v.vibPh * twoPi) * vibCt * vibOn) / 1200);
+      v.vibPh += 5.1 * invSr; if (v.vibPh >= 1) v.vibPh -= 1;
+      const vibOn = clamp((v.noteAge - 0.26) / 0.38, 0, 1);
+      // Slight lip-attack pitch scoop settling in 25ms, then exact concert pitch
+      const scoop = 1 - 0.004 * Math.exp(-v.noteAge / 0.022);
+      const fPlay = v.freq * scoop * Math.pow(2, (Math.sin(v.vibPh * twoPi) * vibCt * vibOn) / 1200);
 
-      const dBore = clamp(sr / Math.max(55, fPlay) - 2.0, 5, MAX_DELAY - 6);
-      const bI = Math.floor(dBore), bF = dBore - bI;
-      const br0 = (v.boreIdx - bI + MAX_DELAY) & (MAX_DELAY - 1);
-      const br1 = (br0 - 1 + MAX_DELAY) & (MAX_DELAY - 1);
-      const boreOut = v.boreBuf[br0] + bF * (v.boreBuf[br1] - v.boreBuf[br0]);
+      v.ph += fPlay * invSr;
+      if (v.ph >= 1) v.ph -= 1;
 
-      v.bellLp += bellCoef * (boreOut - v.bellLp);
-      const reflected = v.bellLp * (isHorn ? 0.94 : 0.92);
+      // Nonlinear brass wave steepening: loud = richer harmonics (exact harmonic series)
+      const dyn = v.brEnv * brScale * (0.35 + 0.65 * v.vel);
+      const w = v.ph * twoPi;
+      const saw = v.ph * 2 - 1;
+      const lipWave = Math.sin(w + (isHorn ? 0.9 : 1.35) * dyn * Math.sin(w)) * 0.62 + saw * (0.28 + 0.25 * dyn);
+      const breathNoise = (Math.random() * 2 - 1) * 0.018 * v.env * (1 + 1.5 * Math.exp(-v.noteAge / 0.035));
+      const src = lipWave + breathNoise;
 
-      const fLip = fPlay * Math.pow(2, (lipOffset - 0.3) / 12);
-      const wLip = twoPi * Math.min(fLip, sr * 0.4) * invSr;
-      const a1 = -2 * rLip * Math.cos(wLip);
+      // 2-pole dynamic bell lowpass (opens with breath/velocity)
+      const fc = clamp(baseFc * (0.28 + 0.95 * dyn), 220, sr * 0.42);
+      const a = 1 - Math.exp(-twoPi * fc * invSr);
+      v.lp1 += a * (src - v.lp1);
+      v.lp2 += a * (v.lp1 - v.lp2);
 
-      const pMouth = v.breathEnv * brScale * (0.45 + 0.55 * v.vel);
-      const lipPos = clamp(0.032 * (pMouth - reflected) - a1 * v.lipY1 - a2 * v.lipY2, -1.5, 1.5);
-      v.lipY2 = v.lipY1; v.lipY1 = lipPos;
+      // Gentle bell resonance formant
+      v.bp1 += fFormC * (v.lp2 - v.bp2 - 0.65 * v.bp1);
+      v.bp2 += fFormC * v.bp1;
 
-      const open = lipPos > 0 ? lipPos : 0;
-      const flow = Math.tanh(open * open * 3.8 + open * 0.45) * pMouth;
-      const airNoise = (Math.random() * 2 - 1) * 0.015 * pMouth;
-
-      v.boreBuf[v.boreIdx] = clamp(reflected + flow + airNoise, -2.5, 2.5);
-      v.boreIdx = (v.boreIdx + 1) & (MAX_DELAY - 1);
-
-      // DC-block the full combined bell + bore output
-      const rawTone = isHorn ? ((boreOut - v.bellLp) * 0.95 + v.bellLp * 0.32) : ((boreOut - v.bellLp) * 1.35 + v.bellLp * 0.16);
-      const clean = rawTone - v.dcX + 0.992 * v.dcY;
-      v.dcX = rawTone; v.dcY = clean;
-
-      mixL += clean * v.panL;
-      mixR += clean * v.panR;
+      const s = (v.lp2 * 0.78 + v.bp1 * (isHorn ? 0.32 : 0.45)) * v.env * (0.45 + 0.55 * v.vel);
+      mixL += s * v.panL;
+      mixR += s * v.panR;
     }
 
-    outL[i] = Math.tanh(mixL * lvl);
-    outR[i] = Math.tanh(mixR * lvl);
+    // 4-line Hadamard FDN concert-hall Room
+    const rIn = (mixL + mixR) * 0.35;
+    const d0 = rBufs[0][rIdx[0]], d1 = rBufs[1][rIdx[1]], d2 = rBufs[2][rIdx[2]], d3 = rBufs[3][rIdx[3]];
+    const h0 = 0.5 * (d0 + d1 + d2 + d3);
+    const h1 = 0.5 * (d0 - d1 + d2 - d3);
+    const h2 = 0.5 * (d0 + d1 - d2 - d3);
+    const h3 = 0.5 * (d0 - d1 - d2 + d3);
+    rLp[0] += 0.42 * (h0 - rLp[0]); rBufs[0][rIdx[0]] = rIn + rLp[0] * 0.76; rIdx[0] = (rIdx[0] + 1) % R_LENS[0];
+    rLp[1] += 0.42 * (h1 - rLp[1]); rBufs[1][rIdx[1]] = rIn + rLp[1] * 0.76; rIdx[1] = (rIdx[1] + 1) % R_LENS[1];
+    rLp[2] += 0.42 * (h2 - rLp[2]); rBufs[2][rIdx[2]] = rIn + rLp[2] * 0.76; rIdx[2] = (rIdx[2] + 1) % R_LENS[2];
+    rLp[3] += 0.42 * (h3 - rLp[3]); rBufs[3][rIdx[3]] = rIn + rLp[3] * 0.76; rIdx[3] = (rIdx[3] + 1) % R_LENS[3];
+    const wetL = (d0 + d2) * 0.55, wetR = (d1 + d3) * 0.55;
+
+    outL[i] = Math.tanh((mixL * (1 - 0.3 * rMix) + wetL * rMix) * lvl);
+    outR[i] = Math.tanh((mixR * (1 - 0.3 * rMix) + wetR * rMix) * lvl);
   }
 }

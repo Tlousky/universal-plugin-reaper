@@ -10,7 +10,13 @@ const vibDepth = param("Vibrato", { min: 0, max: 35, default: 12, unit: "ct" });
 const vibRate = param("Vib Rate", { min: 3.5, max: 7.5, default: 5.4, unit: "Hz" });
 const attack = param("Bow Attack", { min: 0.02, max: 0.35, default: 0.08, unit: "s", curve: "log" });
 const release = param("Release", { min: 0.05, max: 0.8, default: 0.22, unit: "s", curve: "log" });
-const level = param("Level", { min: 0, max: 0.8, default: 0.42 });
+const roomMix = param("Room", { min: 0, max: 0.75, default: 0.38 });
+const level = param("Level", { min: 0, max: 0.8, default: 0.44 });
+
+const R_LENS = [1171, 1481, 1783, 2137];
+const rBufs = R_LENS.map(n => new Float32Array(n));
+const rIdx = new Int32Array(4);
+const rLp = new Float64Array(4);
 
 const MAX_VOICES = 4;
 const MAX_DELAY = 1024;
@@ -49,6 +55,7 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
   const vibInc = vibRate.value * invSr;
   const atkC = 1 - Math.exp(-invSr / Math.max(0.01, attack.value));
   const relC = Math.exp(-invSr / Math.max(0.02, release.value));
+  const rMix = roomMix.value;
   const lvl = level.value;
 
   const fA0 = isCello ? 102 : 275;
@@ -90,7 +97,8 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       const vibOnset = clamp((v.noteAge - 0.2) / 0.35, 0, 1);
       const fMod = v.freq * Math.pow(2, (Math.sin(v.vibPh * twoPi) * vibCents * vibOnset) / 1200);
 
-      const totalDelay = clamp(sr / Math.max(52, fMod) - 1, 8, MAX_DELAY - 8);
+      // Exact one-pole phase-delay compensation for lpState (a=0.42 -> (1-a)/a = 1.38 samples)
+      const totalDelay = clamp(sr / Math.max(52, fMod) - 1.38, 8, MAX_DELAY - 8);
       const dBridge = Math.max(2, totalDelay * beta);
       const dNut = Math.max(2, totalDelay - dBridge);
 
@@ -135,7 +143,21 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
     const y3 = c3 * m3y1 - r3sq * m3y2 + brgTotal * 0.0024;
     m3y2 = m3y1; m3y1 = y3;
 
-    outL[i] = Math.tanh((brgSumL * 0.32 + y1 * 0.5 + y2 * 0.45 + y3 * 0.35) * lvl);
-    outR[i] = Math.tanh((brgSumR * 0.32 + y1 * 0.45 + y2 * 0.4 + y3 * 0.45) * lvl);
+    const dryL = brgSumL * 0.32 + y1 * 0.5 + y2 * 0.45 + y3 * 0.35;
+    const dryR = brgSumR * 0.32 + y1 * 0.45 + y2 * 0.4 + y3 * 0.45;
+
+    const rIn = (dryL + dryR) * 0.35;
+    const d0 = rBufs[0][rIdx[0]], d1 = rBufs[1][rIdx[1]], d2 = rBufs[2][rIdx[2]], d3 = rBufs[3][rIdx[3]];
+    const h0 = 0.5 * (d0 + d1 + d2 + d3);
+    const h1 = 0.5 * (d0 - d1 + d2 - d3);
+    const h2 = 0.5 * (d0 + d1 - d2 - d3);
+    const h3 = 0.5 * (d0 - d1 - d2 + d3);
+    rLp[0] += 0.42 * (h0 - rLp[0]); rBufs[0][rIdx[0]] = rIn + rLp[0] * 0.78; rIdx[0] = (rIdx[0] + 1) % R_LENS[0];
+    rLp[1] += 0.42 * (h1 - rLp[1]); rBufs[1][rIdx[1]] = rIn + rLp[1] * 0.78; rIdx[1] = (rIdx[1] + 1) % R_LENS[1];
+    rLp[2] += 0.42 * (h2 - rLp[2]); rBufs[2][rIdx[2]] = rIn + rLp[2] * 0.78; rIdx[2] = (rIdx[2] + 1) % R_LENS[2];
+    rLp[3] += 0.42 * (h3 - rLp[3]); rBufs[3][rIdx[3]] = rIn + rLp[3] * 0.78; rIdx[3] = (rIdx[3] + 1) % R_LENS[3];
+
+    outL[i] = Math.tanh((dryL * (1 - 0.25 * rMix) + (d0 + d2) * 0.55 * rMix) * lvl);
+    outR[i] = Math.tanh((dryR * (1 - 0.25 * rMix) + (d1 + d3) * 0.55 * rMix) * lvl);
   }
 }

@@ -8,7 +8,13 @@ const spot = param("Strike Spot", { min: 0.2, max: 0.85, default: 0.63 });
 const stretchAmt = param("Pitch Glide", { min: 0, max: 1.5, default: 0.8 });
 const damp = param("Damp on Off", { min: 0, max: 1, default: 0.12 });
 const decayScale = param("Resonance", { min: 0.4, max: 2.0, default: 1.0 });
-const level = param("Level", { min: 0, max: 0.85, default: 0.5 });
+const roomMix = param("Room", { min: 0, max: 0.75, default: 0.4 });
+const level = param("Level", { min: 0, max: 0.85, default: 0.52 });
+
+const R_LENS = [1201, 1511, 1847, 2179];
+const rBufs = R_LENS.map(n => new Float32Array(n));
+const rIdx = new Int32Array(4);
+const rLp = new Float64Array(4);
 
 // Air-loaded membrane mode ratios from wustep/instruments (Rossing 1982 / VSCO 2 CE):
 // (0,1) kettle-stiffened thump, then principal (1,1), (2,1), (3,1), (4,1), (5,1)
@@ -39,8 +45,8 @@ function allocDrum(note, vel, mal, stSpot, glideAmt, decScale) {
   d.active = true; d.gate = true; d.note = note; d.age = ++serial;
   d.freq = f0;
   d.dampScale = 1.0;
-  // Kirchhoff-Carrier tension pitch glide on loud strokes
-  d.glide = 0.032 * glideAmt * vel * vel;
+  // Kirchhoff-Carrier tension pitch glide on loud strokes (settles quickly to concert pitch)
+  d.glide = 0.012 * glideAmt * vel * vel;
   d.thump = (0.2 + 0.8 * vel) * mal * 0.22;
 
   const invSr = 1 / sampleRate;
@@ -66,8 +72,8 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
   const sr = sampleRate, invSr = 1 / sr;
   const twoPi = 2 * Math.PI;
   const mal = mallet.value, stSpot = spot.value, glAmt = stretchAmt.value;
-  const dmp = damp.value, decScale = decayScale.value, lvl = level.value;
-  const glideDec = Math.exp(-invSr / 0.085);
+  const dmp = damp.value, decScale = decayScale.value, rMix = roomMix.value, lvl = level.value;
+  const glideDec = Math.exp(-invSr / 0.045);
   const thumpDec = Math.exp(-invSr / 0.012);
   const dampMul = Math.exp(-invSr * (dmp * 18));
 
@@ -122,7 +128,18 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       mixR += out * d.panR;
     }
 
-    outL[i] = Math.tanh(mixL * lvl);
-    outR[i] = Math.tanh(mixR * lvl);
+    const rIn = (mixL + mixR) * 0.35;
+    const d0 = rBufs[0][rIdx[0]], d1 = rBufs[1][rIdx[1]], d2 = rBufs[2][rIdx[2]], d3 = rBufs[3][rIdx[3]];
+    const h0 = 0.5 * (d0 + d1 + d2 + d3);
+    const h1 = 0.5 * (d0 - d1 + d2 - d3);
+    const h2 = 0.5 * (d0 + d1 - d2 - d3);
+    const h3 = 0.5 * (d0 - d1 - d2 + d3);
+    rLp[0] += 0.38 * (h0 - rLp[0]); rBufs[0][rIdx[0]] = rIn + rLp[0] * 0.78; rIdx[0] = (rIdx[0] + 1) % R_LENS[0];
+    rLp[1] += 0.38 * (h1 - rLp[1]); rBufs[1][rIdx[1]] = rIn + rLp[1] * 0.78; rIdx[1] = (rIdx[1] + 1) % R_LENS[1];
+    rLp[2] += 0.38 * (h2 - rLp[2]); rBufs[2][rIdx[2]] = rIn + rLp[2] * 0.78; rIdx[2] = (rIdx[2] + 1) % R_LENS[2];
+    rLp[3] += 0.38 * (h3 - rLp[3]); rBufs[3][rIdx[3]] = rIn + rLp[3] * 0.78; rIdx[3] = (rIdx[3] + 1) % R_LENS[3];
+
+    outL[i] = Math.tanh((mixL * (1 - 0.25 * rMix) + (d0 + d2) * 0.55 * rMix) * lvl);
+    outR[i] = Math.tanh((mixR * (1 - 0.25 * rMix) + (d1 + d3) * 0.55 * rMix) * lvl);
   }
 }

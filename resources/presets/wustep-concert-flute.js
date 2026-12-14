@@ -8,7 +8,13 @@ const embouchure = param("Embouchure", { min: 0.65, max: 1.45, default: 1.0 });
 const noiseAmt = param("Air Noise", { min: 0, max: 0.25, default: 0.06 });
 const vibDepth = param("Vibrato", { min: 0, max: 0.16, default: 0.05 });
 const vibRate = param("Vib Rate", { min: 3.5, max: 7.0, default: 4.9, unit: "Hz" });
+const roomMix = param("Room", { min: 0, max: 0.75, default: 0.38 });
 const level = param("Level", { min: 0, max: 0.8, default: 0.42 });
+
+const R_LENS = [1181, 1487, 1801, 2141];
+const rBufs = R_LENS.map(n => new Float32Array(n));
+const rIdx = new Int32Array(4);
+const rLp = new Float64Array(4);
 
 const MAX_VOICES = 4;
 const MAX_DELAY = 1024;
@@ -43,6 +49,7 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
   const nAmt = noiseAmt.value;
   const vDepth = vibDepth.value;
   const vInc = vibRate.value * invSr;
+  const rMix = roomMix.value;
   const atkC = 1 - Math.exp(-invSr / 0.032);
   const relC = Math.exp(-invSr / 0.055);
   const lvl = level.value;
@@ -77,7 +84,8 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       const vibOn = clamp((v.noteAge - 0.25) / 0.45, 0, 1);
       const vib = Math.sin(v.vibPh * twoPi) * vDepth * vibOn;
 
-      const dBore = clamp(sr / Math.max(120, v.freq) - 2.0, 6, MAX_DELAY - 6);
+      // Exact one-pole phase-delay compensation for lpBore (a=0.48 -> (1-a)/a = 1.08 samples)
+      const dBore = clamp(sr / Math.max(120, v.freq) - 1.08, 6, MAX_DELAY - 6);
       const bI = Math.floor(dBore), bF = dBore - bI;
       const br0 = (v.boreIdx - bI + MAX_DELAY) & (MAX_DELAY - 1);
       const br1 = (br0 - 1 + MAX_DELAY) & (MAX_DELAY - 1);
@@ -111,7 +119,18 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
       mixR += s * v.panR;
     }
 
-    outL[i] = Math.tanh(mixL * lvl);
-    outR[i] = Math.tanh(mixR * lvl);
+    const rIn = (mixL + mixR) * 0.35;
+    const d0 = rBufs[0][rIdx[0]], d1 = rBufs[1][rIdx[1]], d2 = rBufs[2][rIdx[2]], d3 = rBufs[3][rIdx[3]];
+    const h0 = 0.5 * (d0 + d1 + d2 + d3);
+    const h1 = 0.5 * (d0 - d1 + d2 - d3);
+    const h2 = 0.5 * (d0 + d1 - d2 - d3);
+    const h3 = 0.5 * (d0 - d1 - d2 + d3);
+    rLp[0] += 0.42 * (h0 - rLp[0]); rBufs[0][rIdx[0]] = rIn + rLp[0] * 0.78; rIdx[0] = (rIdx[0] + 1) % R_LENS[0];
+    rLp[1] += 0.42 * (h1 - rLp[1]); rBufs[1][rIdx[1]] = rIn + rLp[1] * 0.78; rIdx[1] = (rIdx[1] + 1) % R_LENS[1];
+    rLp[2] += 0.42 * (h2 - rLp[2]); rBufs[2][rIdx[2]] = rIn + rLp[2] * 0.78; rIdx[2] = (rIdx[2] + 1) % R_LENS[2];
+    rLp[3] += 0.42 * (h3 - rLp[3]); rBufs[3][rIdx[3]] = rIn + rLp[3] * 0.78; rIdx[3] = (rIdx[3] + 1) % R_LENS[3];
+
+    outL[i] = Math.tanh((mixL * (1 - 0.28 * rMix) + (d0 + d2) * 0.55 * rMix) * lvl);
+    outR[i] = Math.tanh((mixR * (1 - 0.28 * rMix) + (d1 + d3) * 0.55 * rMix) * lvl);
   }
 }

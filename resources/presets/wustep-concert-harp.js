@@ -8,7 +8,13 @@ const fingerBright = param("Finger", { min: 0.3, max: 1.5, default: 0.85 });
 const stiffness = param("String Stiff", { min: 0.00002, max: 0.0012, default: 0.00018, curve: "log" });
 const dampAmt = param("Damp on Off", { min: 0, max: 1, default: 0.15 });
 const boardWarmth = param("Soundboard", { min: 0, max: 0.8, default: 0.35 });
-const level = param("Level", { min: 0, max: 0.8, default: 0.42 });
+const roomMix = param("Room", { min: 0, max: 0.75, default: 0.38 });
+const level = param("Level", { min: 0, max: 0.8, default: 0.44 });
+
+const R_LENS = [1153, 1459, 1777, 2111];
+const rBufs = R_LENS.map(n => new Float32Array(n));
+const rIdx = new Int32Array(4);
+const rLp = new Float64Array(4);
 
 const MAX_VOICES = 6;
 const NUM_MODES = 7;
@@ -72,6 +78,7 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
   const B = stiffness.value;
   const damp = dampAmt.value;
   const warm = boardWarmth.value;
+  const rMix = roomMix.value;
   const lvl = level.value;
 
   // Harp soundboard resonance around 260 Hz (Firth 1977)
@@ -125,7 +132,21 @@ function processBlock(inputs, outputs, frames, midi, midiCount) {
     const board = srC * sb1 - srR2 * sb2 + sum * 0.0022;
     sb2 = sb1; sb1 = board;
 
-    outL[i] = Math.tanh((mixL * 0.55 + board * warm * 0.92) * lvl);
-    outR[i] = Math.tanh((mixR * 0.55 + board * warm * 1.08) * lvl);
+    const dryL = mixL * 0.55 + board * warm * 0.92;
+    const dryR = mixR * 0.55 + board * warm * 1.08;
+
+    const rIn = (dryL + dryR) * 0.35;
+    const d0 = rBufs[0][rIdx[0]], d1 = rBufs[1][rIdx[1]], d2 = rBufs[2][rIdx[2]], d3 = rBufs[3][rIdx[3]];
+    const h0 = 0.5 * (d0 + d1 + d2 + d3);
+    const h1 = 0.5 * (d0 - d1 + d2 - d3);
+    const h2 = 0.5 * (d0 + d1 - d2 - d3);
+    const h3 = 0.5 * (d0 - d1 - d2 + d3);
+    rLp[0] += 0.42 * (h0 - rLp[0]); rBufs[0][rIdx[0]] = rIn + rLp[0] * 0.78; rIdx[0] = (rIdx[0] + 1) % R_LENS[0];
+    rLp[1] += 0.42 * (h1 - rLp[1]); rBufs[1][rIdx[1]] = rIn + rLp[1] * 0.78; rIdx[1] = (rIdx[1] + 1) % R_LENS[1];
+    rLp[2] += 0.42 * (h2 - rLp[2]); rBufs[2][rIdx[2]] = rIn + rLp[2] * 0.78; rIdx[2] = (rIdx[2] + 1) % R_LENS[2];
+    rLp[3] += 0.42 * (h3 - rLp[3]); rBufs[3][rIdx[3]] = rIn + rLp[3] * 0.78; rIdx[3] = (rIdx[3] + 1) % R_LENS[3];
+
+    outL[i] = Math.tanh((dryL * (1 - 0.25 * rMix) + (d0 + d2) * 0.52 * rMix) * lvl);
+    outR[i] = Math.tanh((dryR * (1 - 0.25 * rMix) + (d1 + d3) * 0.52 * rMix) * lvl);
   }
 }
