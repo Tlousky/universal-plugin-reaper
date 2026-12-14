@@ -85,7 +85,7 @@
     "category": "Drums & Percussion",
     "type": "synth",
     "inspiredBy": "Mutable Plaits / Analog 808 DSP (MIT)",
-    "description": "Synthesized drum kit mapped across MIDI notes: Kick (C2), Snare (D2), Clap (D#2), Closed Hat (F#2), Open Hat (A#2), Tom (G2)."
+    "description": "Synthesized 12-piece TR-808 kit mapped across every octave: C Kick, C# Rimshot, D/E Snare, D# Clap, F/G/A Toms, F# Closed Hat, G# Cowbell, A# Open Hat, B Cymbal."
   },
   {
     "file": "fm-percussion.js",
