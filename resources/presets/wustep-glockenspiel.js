@@ -38,12 +38,10 @@ function allocVoice(note, vel, mal, shim, ringScale) {
   v.active = true; v.gate = true; v.note = note; v.age = ++serial;
   v.dampScale = 1.0;
 
-  // Map written pitch into glockenspiel sounding compass G5..C8 (MIDI 79..108)
-  let p = Math.round(note);
-  while (p < 79) p += 12;
-  while (p > 108) p -= 12;
+  // Sound 1 octave above written pitch across full keyboard without octave folding
+  const p = clamp(Math.round(note) + 12, 36, 114);
   const f0 = 440 * Math.pow(2, (p - 69) / 12);
-  const oct = (p - 84) / 12;
+  const oct = clamp((p - 84) / 12, -2, 2);
   const sr = sampleRate, invSr = 1 / sr;
   const brass = (mal - 0.5) * 2; // -1 rubber, 0 plastic, +1 brass
   const dynGain = 0.2 + 0.8 * vel * vel;

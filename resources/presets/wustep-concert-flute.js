@@ -26,8 +26,7 @@ function allocVoice(note, vel) {
           voices.reduce((a, b) => a.age < b.age ? a : b);
   v.active = true; v.gate = true; v.note = note; v.age = ++serial;
   v.vel = vel;
-  let p = note;
-  while (p < 55) p += 12;
+  const p = clamp(Math.round(note), 36, 108);
   v.freq = 440 * Math.pow(2, (p - 69) / 12);
   v.noteAge = 0;
   v.vibPh = (serial * 0.31) % 1;

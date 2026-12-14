@@ -29,10 +29,8 @@ const drums = Array.from({ length: MAX_DRUMS }, () => ({
 let serial = 0;
 
 function allocDrum(note, vel, mal, stSpot, glideAmt, decScale) {
-  // Map any note into orchestral timpani compass C2..A3 (MIDI 36..57)
-  let p = Math.round(note);
-  while (p < 36) p += 12;
-  while (p > 57) p -= 12;
+  // Play true chromatic pitch across keyboard without octave folding
+  const p = clamp(Math.round(note), 24, 84);
   const f0 = 440 * Math.pow(2, (p - 69) / 12);
 
   let d = drums.find(x => x.active && x.note === note) ||
